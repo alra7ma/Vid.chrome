@@ -85,7 +85,13 @@ data class EditorClip(
     val colorGrading: ColorGradingConfig = ColorGradingConfig(),
     val shaderEffects: List<ShaderLayerConfig> = emptyList(),
     val isProcedural: Boolean = false,
-    val proceduralType: ProceduralGeneratorType = ProceduralGeneratorType.NONE
+    val proceduralType: ProceduralGeneratorType = ProceduralGeneratorType.NONE,
+    // Stage 6: ML Kit Face/Object Tracking, Manual Keyframed Blur & Smart Reframe
+    val faceBlurEnabled: Boolean = false,
+    val faceTracks: List<FaceTrackGroup> = emptyList(),
+    val trackedObjects: List<TrackedObjectAttachment> = emptyList(),
+    val manualBlurZones: List<ManualBlurZone> = emptyList(),
+    val smartReframe: SmartReframeConfig = SmartReframeConfig()
 ) {
     val sourceSpanMs: Long
         get() = (trimEndMs - trimStartMs).coerceAtLeast(250L)
@@ -160,6 +166,15 @@ data class EditorProjectState(
     val audioLayers: List<EditorAudioLayer> = emptyList(),
     val overlayLayers: List<EditorOverlayLayer> = emptyList(),
     val pipLayers: List<EditorPipLayer> = emptyList(),
+    // Stage 6: Texts, Matte, Motion Templates, Chapters, Paths, Watermark, Subtitles
+    val textOverlays: List<RichTextOverlay> = emptyList(),
+    val motionGraphics: List<MotionGraphicItem> = emptyList(),
+    val chapterMarkers: List<ChapterMarker> = emptyList(),
+    val showChapterProgressBar: Boolean = false,
+    val pathOverlays: List<AnimatedPathOverlay> = emptyList(),
+    val stampWatermark: StampAndWatermarkConfig = StampAndWatermarkConfig(),
+    val subtitleCues: List<EditableSubtitleCue> = emptyList(),
+    val subtitleConfig: SubtitleConfig = SubtitleConfig(),
     val updatedAt: Long = System.currentTimeMillis()
 ) {
     val totalTimelineDurationMs: Long
@@ -167,7 +182,11 @@ data class EditorProjectState(
             val clipEnd = clips.maxOfOrNull { it.timelineStartMs + it.effectiveDurationMs } ?: 0L
             val overlayEnd = overlayLayers.maxOfOrNull { it.timelineStartMs + it.durationMs } ?: 0L
             val pipEnd = pipLayers.maxOfOrNull { it.timelineStartMs + it.durationMs } ?: 0L
-            return maxOf(clipEnd, overlayEnd, pipEnd)
+            val textEnd = textOverlays.maxOfOrNull { it.endMs } ?: 0L
+            val graphicEnd = motionGraphics.maxOfOrNull { it.endMs } ?: 0L
+            val pathEnd = pathOverlays.maxOfOrNull { it.endMs } ?: 0L
+            val subEnd = subtitleCues.maxOfOrNull { it.endMs } ?: 0L
+            return maxOf(clipEnd, overlayEnd, pipEnd, textEnd, graphicEnd, pathEnd, subEnd)
         }
 }
 

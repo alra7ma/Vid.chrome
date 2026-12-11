@@ -14,17 +14,23 @@ import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import com.example.data.editor.AnimatedPathOverlay
+import com.example.data.editor.AudioSyncEngine
+import com.example.data.editor.AudioSyncResult
 import com.example.data.editor.BlendMode
 import com.example.data.editor.CameraMotionPreset
+import com.example.data.editor.ChapterMarker
 import com.example.data.editor.ChromaKeyConfig
 import com.example.data.editor.ClipTransition
 import com.example.data.editor.ColorGradingConfig
 import com.example.data.editor.CopiedClipAttributes
 import com.example.data.editor.CubeLutParser
 import com.example.data.editor.EasingCurve
+import com.example.data.editor.EditableSubtitleCue
 import com.example.data.editor.EditorAspectRatio
 import com.example.data.editor.EditorAudioLayer
 import com.example.data.editor.EditorClip
+import com.example.data.editor.EditorFontChoice
 import com.example.data.editor.EditorHistoryManager
 import com.example.data.editor.EditorJsonCodec
 import com.example.data.editor.EditorOverlayLayer
@@ -33,16 +39,28 @@ import com.example.data.editor.EditorProjectState
 import com.example.data.editor.GlShaderEffectType
 import com.example.data.editor.Keyframe
 import com.example.data.editor.KeyframeProperty
+import com.example.data.editor.ManualBlurZone
 import com.example.data.editor.Media3VideoEditorEngine
+import com.example.data.editor.MlKitVisionEngine
+import com.example.data.editor.MotionGraphicItem
+import com.example.data.editor.MotionTemplateType
+import com.example.data.editor.NormalizedPathPoint
+import com.example.data.editor.ObjectAttachMode
 import com.example.data.editor.PerspectiveWarpCorners
 import com.example.data.editor.ProceduralGeneratorType
 import com.example.data.editor.RenderEstimate
 import com.example.data.editor.RenderEstimator
+import com.example.data.editor.RichTextOverlay
 import com.example.data.editor.SafeZoneOverlayMode
 import com.example.data.editor.SceneAnalysisResult
 import com.example.data.editor.ShaderLayerConfig
 import com.example.data.editor.ShapeMaskType
+import com.example.data.editor.SmilingFrameCandidate
 import com.example.data.editor.SpeedRampPreset
+import com.example.data.editor.Stage6SubtitleEngine
+import com.example.data.editor.StampAndWatermarkConfig
+import com.example.data.editor.SubtitleConfig
+import com.example.data.editor.TextAnimationStyle
 import com.example.data.editor.TimelineEditMode
 import com.example.data.editor.TimelineEngine
 import com.example.data.editor.TransitionType
@@ -78,6 +96,9 @@ import kotlin.math.roundToLong
 
 enum class EditorToolTab(val labelAr: String) {
     TIMELINE_CUT("قص وإيقاع"),
+    AI_PRIVACY_SYNC("ذكاء ومزامنة"),
+    TEXT_GRAPHICS("نصوص وقوالب"),
+    SUBTITLES_SRT("الترجمة وSRT"),
     COLOR_LAB("مختبر الألوان"),
     GLSL_SHADERS("فلاتر Shaders"),
     PIP_CHROMA("PIP وكروما"),
@@ -119,6 +140,17 @@ data class EditorUiState(
     val liveScopes: VideoScopeData = VideoScopeData(),
     val isEyedropperActive: Boolean = false,
     val isCornerWarpEditActive: Boolean = false,
+    // Stage 6 UI State
+    val faceScanThumbnails: Map<Int, Bitmap> = emptyMap(),
+    val smilingCandidates: List<SmilingFrameCandidate> = emptyList(),
+    val isObjectTrackPickMode: Boolean = false,
+    val pendingObjectAttachMode: ObjectAttachMode = ObjectAttachMode.BLUR,
+    val pendingObjectOverlayText: String = "عنصر متتبع",
+    val isFreehandDrawMode: Boolean = false,
+    val freehandPendingPoints: List<NormalizedPathPoint> = emptyList(),
+    val freehandDrawColorArgb: Long = 0xFFFF4D6DL,
+    val isListeningDictation: Boolean = false,
+    val lastAudioSyncInfo: AudioSyncResult? = null,
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
     val thumbnailsByClipId: Map<String, List<Bitmap>> = emptyMap(),
@@ -928,9 +960,22 @@ class EditorViewModel(
             clip?.keyframes,
             clip?.isProcedural,
             clip?.proceduralType,
+            clip?.faceBlurEnabled,
+            clip?.faceTracks,
+            clip?.trackedObjects,
+            clip?.manualBlurZones,
+            clip?.smartReframe,
             st.project.aspectRatio,
             st.project.bpm,
             st.project.pipLayers,
+            st.project.textOverlays,
+            st.project.motionGraphics,
+            st.project.chapterMarkers,
+            st.project.showChapterProgressBar,
+            st.project.pathOverlays,
+            st.project.stampWatermark,
+            st.project.subtitleCues,
+            st.project.subtitleConfig,
             st.splitCompareEnabled,
             st.splitCompareX,
             st.zebraWarningEnabled
@@ -944,7 +989,8 @@ class EditorViewModel(
                 pipLayers = st.project.pipLayers,
                 splitCompareEnabled = st.splitCompareEnabled,
                 splitCompareX = st.splitCompareX,
-                zebraWarningEnabled = st.zebraWarningEnabled
+                zebraWarningEnabled = st.zebraWarningEnabled,
+                project = st.project
             )
             runCatching { previewPlayer.setVideoEffects(effects) }
         }
@@ -1408,9 +1454,498 @@ class EditorViewModel(
         updateSelectedClip("تم مسح فلاتر Shaders") { it.copy(shaderEffects = emptyList()) }
     }
 
+    // =========================================================================
+    // Stage 6: Local Vision AI, Smart Reframe, Sync, Typography, Templates & SRT
+    // =========================================================================
+
+    fun scanFacesForAutoBlur() {
+        val clip = _uiState.value.selectedClip ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isBusy = true, busyLabel = "رصد الوجوه محلياً لحماية الخصوصية (ML Kit)...") }
+            val result = MlKitVisionEngine.scanFacesForPrivacyBlur(appContext, clip)
+            _uiState.update {
+                it.copy(
+                    isBusy = false,
+                    busyLabel = "",
+                    faceScanThumbnails = result.faceThumbnails
+                )
+            }
+            if (result.tracks.isEmpty()) {
+                _uiState.update { it.copy(statusMessage = "لم يتم رصد وجوه واضحة في هذا المقطع") }
+            } else {
+                updateSelectedClip("تم رصد ${result.tracks.size} وجه وتفعيل تغبيش الخصوصية") {
+                    it.copy(faceBlurEnabled = true, faceTracks = result.tracks)
+                }
+            }
+        }
+    }
+
+    fun toggleClipFaceBlur() {
+        updateSelectedClip("تبديل تغبيش الوجوه التلقائي") {
+            it.copy(faceBlurEnabled = !it.faceBlurEnabled)
+        }
+    }
+
+    fun toggleFaceExclusion(faceId: Int) {
+        updateSelectedClip("تحديث استثناءات تغبيش الوجوه") { clip ->
+            clip.copy(
+                faceTracks = clip.faceTracks.map { tr ->
+                    if (tr.faceId == faceId) tr.copy(excludedFromBlur = !tr.excludedFromBlur) else tr
+                }
+            )
+        }
+    }
+
+    fun pickBestSmilingFrames() {
+        val clip = _uiState.value.selectedClip ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isBusy = true, busyLabel = "تحليل الابتسامات والعيون لاختيار أفضل مصغّر...") }
+            val candidates = MlKitVisionEngine.pickBestSmilingFrames(appContext, clip, maxCandidates = 5)
+            _uiState.update {
+                it.copy(
+                    isBusy = false,
+                    busyLabel = "",
+                    smilingCandidates = candidates,
+                    statusMessage = if (candidates.isEmpty()) {
+                        "لم يتم العثور على وجوه مبتسمة في هذا المقطع"
+                    } else "تم اختيار أفضل ${candidates.size} لقطات مبتسمة"
+                )
+            }
+        }
+    }
+
+    fun insertSmilingFreezeFrame(candidate: SmilingFrameCandidate) {
+        val clip = _uiState.value.selectedClip ?: return
+        if (clip.isCompound || clip.isFreezeFrame) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isBusy = true, busyLabel = "إدراج أفضل لقطة مبتسمة...") }
+            val uri = EditorStage6Helper.captureFreezeImageUri(
+                context = appContext,
+                analyzerEngine = analyzerEngine,
+                clipId = clip.id,
+                sourceUri = clip.sourceUri,
+                sourceMs = candidate.timestampMs
+            )
+            _uiState.update { it.copy(isBusy = false, busyLabel = "") }
+            if (uri != null) {
+                mutateProject("تم إدراج اللقطة المبتسمة في الخط الزمني") { proj ->
+                    TimelineEngine.insertFreezeFrame(
+                        project = proj,
+                        clipId = clip.id,
+                        playheadTimelineMs = clip.timelineStartMs + (clip.effectiveDurationMs / 2L),
+                        freezeDurationMs = 2_000L,
+                        freezeImageUri = uri
+                    )
+                }
+            }
+        }
+    }
+
+    fun applySmartFaceReframe() {
+        val clip = _uiState.value.selectedClip ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isBusy = true, busyLabel = "إعادة التأطير الذكي بتتبع الوجه (16:9 ← 9:16)...") }
+            val reframe = MlKitVisionEngine.computeSmartFaceReframe(appContext, clip)
+            _uiState.update { it.copy(isBusy = false, busyLabel = "") }
+            mutateProject("تم تفعيل التأطير الذكي المتتبع للوجه 9:16") { proj ->
+                val targetRatio = if (proj.aspectRatio == EditorAspectRatio.RATIO_16_9 || proj.aspectRatio == EditorAspectRatio.FREE) {
+                    EditorAspectRatio.RATIO_9_16
+                } else proj.aspectRatio
+                proj.copy(
+                    aspectRatio = targetRatio,
+                    clips = proj.clips.map { if (it.id == clip.id) it.copy(smartReframe = reframe) else it }
+                )
+            }
+        }
+    }
+
+    fun toggleSmartReframeEnabled() {
+        updateSelectedClip("تبديل التأطير الذكي") { c ->
+            c.copy(smartReframe = c.smartReframe.copy(enabled = !c.smartReframe.enabled))
+        }
+    }
+
+    fun startObjectTrackPickMode(mode: ObjectAttachMode, overlayText: String) {
+        _uiState.update {
+            it.copy(
+                isObjectTrackPickMode = true,
+                isFreehandDrawMode = false,
+                pendingObjectAttachMode = mode,
+                pendingObjectOverlayText = overlayText.ifBlank { "عنصر متتبع" },
+                statusMessage = "اضغط على الجسم المتحرك في المعاينة لبدء تتبعه"
+            )
+        }
+    }
+
+    fun cancelObjectTrackPickMode() {
+        _uiState.update { it.copy(isObjectTrackPickMode = false) }
+    }
+
+    fun detectAndTrackObjectAt(normX: Float, normY: Float) {
+        val clip = _uiState.value.selectedClip ?: return
+        val mode = _uiState.value.pendingObjectAttachMode
+        val label = _uiState.value.pendingObjectOverlayText
+        _uiState.update { it.copy(isObjectTrackPickMode = false, isBusy = true, busyLabel = "تتبع الجسم المتحرك (ML Kit Object Tracking)...") }
+        viewModelScope.launch {
+            val attachment = MlKitVisionEngine.trackMovingObject(
+                context = appContext,
+                clip = clip,
+                seedNormX = normX,
+                seedNormY = normY,
+                attachMode = mode,
+                overlayText = label
+            )
+            _uiState.update { it.copy(isBusy = false, busyLabel = "") }
+            if (attachment != null) {
+                updateSelectedClip("تم ربط (${attachment.mode.labelAr}) بالجسم المتتبع") { c ->
+                    c.copy(trackedObjects = c.trackedObjects + attachment)
+                }
+            } else {
+                _uiState.update { it.copy(statusMessage = "لم يتم رصد جسم واضح عند هذه النقطة — حاول نقطة أخرى") }
+            }
+        }
+    }
+
+    fun removeTrackedObject(id: String) {
+        updateSelectedClip("تم حذف التتبع") { c ->
+            c.copy(trackedObjects = c.trackedObjects.filterNot { it.id == id })
+        }
+    }
+
+    fun addManualBlurZone() {
+        val clip = _uiState.value.selectedClip ?: return
+        val localMs = (_uiState.value.playheadMs - clip.timelineStartMs).coerceIn(0L, clip.effectiveDurationMs)
+        val zone = ManualBlurZone(
+            id = UUID.randomUUID().toString().take(8),
+            title = "منطقة طمس ${clip.manualBlurZones.size + 1}",
+            keyframes = listOf(
+                Keyframe(id = UUID.randomUUID().toString().take(8), timeOffsetMs = localMs, property = KeyframeProperty.POS_X, value = 0.5f, easing = EasingCurve.EASE_IN_OUT),
+                Keyframe(id = UUID.randomUUID().toString().take(8), timeOffsetMs = localMs, property = KeyframeProperty.POS_Y, value = 0.5f, easing = EasingCurve.EASE_IN_OUT)
+            )
+        )
+        updateSelectedClip("تمت إضافة منطقة تغبيش يدوية بالنقاط المفتاحية") { c ->
+            c.copy(manualBlurZones = c.manualBlurZones + zone)
+        }
+    }
+
+    fun addManualBlurKeyframe(zoneId: String, centerX: Float, centerY: Float, scale: Float) {
+        val clip = _uiState.value.selectedClip ?: return
+        val localMs = (_uiState.value.playheadMs - clip.timelineStartMs).coerceIn(0L, clip.effectiveDurationMs)
+        updateSelectedClip("تم حفظ نقطة مفتاحية لمنطقة الطمس") { c ->
+            c.copy(
+                manualBlurZones = c.manualBlurZones.map { z ->
+                    if (z.id == zoneId) {
+                        val added = listOf(
+                            Keyframe(UUID.randomUUID().toString().take(8), localMs, KeyframeProperty.POS_X, centerX.coerceIn(0.05f, 0.95f), EasingCurve.EASE_IN_OUT),
+                            Keyframe(UUID.randomUUID().toString().take(8), localMs, KeyframeProperty.POS_Y, centerY.coerceIn(0.05f, 0.95f), EasingCurve.EASE_IN_OUT),
+                            Keyframe(UUID.randomUUID().toString().take(8), localMs, KeyframeProperty.SCALE, scale.coerceIn(0.3f, 2.5f), EasingCurve.EASE_IN_OUT)
+                        )
+                        z.copy(keyframes = (z.keyframes + added).sortedBy { it.timeOffsetMs })
+                    } else z
+                }
+            )
+        }
+    }
+
+    fun removeManualBlurZone(zoneId: String) {
+        updateSelectedClip("تم حذف منطقة الطمس") { c ->
+            c.copy(manualBlurZones = c.manualBlurZones.filterNot { it.id == zoneId })
+        }
+    }
+
+    fun toggleFreehandDrawMode() {
+        _uiState.update {
+            val next = !it.isFreehandDrawMode
+            it.copy(
+                isFreehandDrawMode = next,
+                isObjectTrackPickMode = false,
+                freehandPendingPoints = emptyList(),
+                statusMessage = if (next) "ارسم مباشرة بإصبعك فوق شاشة المعاينة" else null
+            )
+        }
+    }
+
+    fun setFreehandDrawColor(colorArgb: Long) {
+        _uiState.update { it.copy(freehandDrawColorArgb = colorArgb) }
+    }
+
+    fun appendFreehandPoint(normX: Float, normY: Float) {
+        _uiState.update { st ->
+            if (!st.isFreehandDrawMode) st
+            else st.copy(freehandPendingPoints = st.freehandPendingPoints + NormalizedPathPoint(normX.coerceIn(0f, 1f), normY.coerceIn(0f, 1f)))
+        }
+    }
+
+    fun finishFreehandStroke() {
+        val pts = _uiState.value.freehandPendingPoints
+        val color = _uiState.value.freehandDrawColorArgb
+        _uiState.update { it.copy(freehandPendingPoints = emptyList(), isFreehandDrawMode = false) }
+        if (pts.size < 2) return
+        val start = _uiState.value.playheadMs
+        val item = AnimatedPathOverlay(
+            id = UUID.randomUUID().toString().take(8),
+            title = "رسم حر",
+            points = pts,
+            colorArgb = color,
+            strokeWidthPx = 8f,
+            startMs = start,
+            endMs = start + 4_500L,
+            animateReveal = true
+        )
+        mutateProject("تمت إضافة الرسم الحر المتحرك") { it.copy(pathOverlays = it.pathOverlays + item) }
+    }
+
+    fun addAnimatedPresetPath(presetKey: String) {
+        val item = EditorStage6Helper.buildPresetAnimatedPath(presetKey, _uiState.value.playheadMs)
+        mutateProject("تمت إضافة ${item.title}") { it.copy(pathOverlays = it.pathOverlays + item) }
+    }
+
+    fun removePathOverlay(id: String) {
+        mutateProject("تم حذف الرسم") { it.copy(pathOverlays = it.pathOverlays.filterNot { p -> p.id == id }) }
+    }
+
+    fun autoSyncAudioLayerWithClip() {
+        val clip = _uiState.value.selectedClip ?: return
+        val audio = _uiState.value.project.audioLayers.firstOrNull() ?: run {
+            _uiState.update { it.copy(statusMessage = "أضف طبقة صوت خارجي (A1) أولاً للمزامنة") }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(isBusy = true, busyLabel = "تحليل موجة PCM ومطابقة الصوت تلقائياً...") }
+            val res = AudioSyncEngine.syncAudioTracks(
+                context = appContext,
+                referenceUri = clip.sourceUri,
+                targetUri = audio.sourceUri,
+                referenceTrimStartMs = clip.trimStartMs
+            )
+            _uiState.update { it.copy(isBusy = false, busyLabel = "", lastAudioSyncInfo = res) }
+            if (res == null) {
+                _uiState.update { it.copy(statusMessage = "تعذر استخراج الصوت من المقطع للمزامنة") }
+            } else {
+                val alignedStart = (clip.timelineStartMs + res.offsetMs).coerceAtLeast(0L)
+                mutateProject("مزامنة الصوت: إزاحة ${res.offsetMs}ms (دقة ${(res.confidence * 100).toInt()}%)") { proj ->
+                    proj.copy(
+                        audioLayers = proj.audioLayers.map {
+                            if (it.id == audio.id) it.copy(timelineStartMs = alignedStart) else it
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    fun autoSyncSecondClipWithPrimary() {
+        val clips = _uiState.value.project.clips
+        if (clips.size < 2) {
+            _uiState.update { it.copy(statusMessage = "أضف مقطعين كاميرا على الأقل للمزامنة") }
+            return
+        }
+        val refClip = clips[0]
+        val cam2 = clips[1]
+        viewModelScope.launch {
+            _uiState.update { it.copy(isBusy = true, busyLabel = "مزامنة الكاميرا الثانية بالبصمة الصوتية...") }
+            val res = AudioSyncEngine.syncAudioTracks(appContext, refClip.sourceUri, cam2.sourceUri, refClip.trimStartMs)
+            _uiState.update { it.copy(isBusy = false, busyLabel = "", lastAudioSyncInfo = res) }
+            if (res != null) {
+                val trimShift = (-res.offsetMs).coerceIn(0L, (cam2.sourceDurationMs - 500L).coerceAtLeast(0L))
+                mutateProject("تمت مزامنة الكاميرا #2 (إزاحة ${res.offsetMs}ms، ثقة ${(res.confidence * 100).toInt()}%)") { proj ->
+                    TimelineEngine.trimClip(proj, cam2.id, trimShift, cam2.trimEndMs)
+                }
+            } else {
+                _uiState.update { it.copy(statusMessage = "تعذر مزامنة الصوت بين الكاميرتين") }
+            }
+        }
+    }
+
+    fun addRichTextOverlay(
+        text: String,
+        font: EditorFontChoice,
+        animation: TextAnimationStyle,
+        colorArgb: Long,
+        glowEnabled: Boolean,
+        isVideoInsideTextMatte: Boolean
+    ) {
+        val clean = text.trim()
+        if (clean.isBlank()) return
+        val start = _uiState.value.playheadMs
+        val item = RichTextOverlay(
+            id = UUID.randomUUID().toString().take(8),
+            text = clean,
+            font = font,
+            animation = animation,
+            colorArgb = colorArgb,
+            glowEnabled = glowEnabled,
+            posY = if (isVideoInsideTextMatte) 0.52f else 0.78f,
+            fontSizeSp = if (isVideoInsideTextMatte) 52f else 36f,
+            startMs = start,
+            endMs = start + 4_500L,
+            isVideoInsideTextMatte = isVideoInsideTextMatte
+        )
+        mutateProject(if (isVideoInsideTextMatte) "تمت إضافة قناع الفيديو داخل النص" else "تمت إضافة النص العربي") {
+            it.copy(textOverlays = it.textOverlays + item)
+        }
+    }
+
+    fun removeTextOverlay(id: String) {
+        mutateProject("تم حذف النص") { it.copy(textOverlays = it.textOverlays.filterNot { t -> t.id == id }) }
+    }
+
+    fun addMotionTemplate(
+        type: MotionTemplateType,
+        primaryText: String,
+        secondaryText: String,
+        qrPayload: String = ""
+    ) {
+        val start = _uiState.value.playheadMs
+        val item = MotionGraphicItem(
+            id = UUID.randomUUID().toString().take(8),
+            type = type,
+            primaryText = primaryText.trim().ifBlank { type.labelAr },
+            secondaryText = secondaryText.trim(),
+            qrPayload = qrPayload.trim(),
+            startMs = start,
+            endMs = start + 4_500L,
+            posX = if (type == MotionTemplateType.DYNAMIC_QR_CODE) 0.82f else 0.5f,
+            posY = if (type == MotionTemplateType.DYNAMIC_QR_CODE) 0.25f else 0.80f
+        )
+        mutateProject("تمت إضافة قالب: ${type.labelAr}") { it.copy(motionGraphics = it.motionGraphics + item) }
+    }
+
+    fun removeMotionGraphic(id: String) {
+        mutateProject("تم حذف القالب المتحرك") { it.copy(motionGraphics = it.motionGraphics.filterNot { g -> g.id == id }) }
+    }
+
+    fun addChapterAtPlayhead(title: String) {
+        val clean = title.trim().ifBlank { "فصل ${_uiState.value.project.chapterMarkers.size + 1}" }
+        val marker = ChapterMarker(
+            id = UUID.randomUUID().toString().take(8),
+            title = clean,
+            startMs = _uiState.value.playheadMs
+        )
+        mutateProject("تمت إضافة فصل: $clean") { proj ->
+            proj.copy(
+                showChapterProgressBar = true,
+                chapterMarkers = (proj.chapterMarkers + marker).sortedBy { it.startMs }
+            )
+        }
+    }
+
+    fun removeChapterMarker(id: String) {
+        mutateProject("تم حذف الفصل") { it.copy(chapterMarkers = it.chapterMarkers.filterNot { ch -> ch.id == id }) }
+    }
+
+    fun toggleChapterProgressBar() {
+        mutateProject("تبديل شريط تقدم الفصول داخل الفيديو") { it.copy(showChapterProgressBar = !it.showChapterProgressBar) }
+    }
+
+    fun getFormattedYouTubeChapters(): String =
+        Stage6SubtitleEngine.formatYouTubeChapters(_uiState.value.project.chapterMarkers)
+
+    fun updateStampWatermark(transform: (StampAndWatermarkConfig) -> StampAndWatermarkConfig) {
+        mutateProject("تم تحديث العلامة المائية والختم الزمني") {
+            it.copy(stampWatermark = transform(it.stampWatermark))
+        }
+    }
+
+    fun importSrtUri(uri: Uri?) {
+        if (uri == null) return
+        viewModelScope.launch {
+            val cues = EditorStage6Helper.readSrtCuesFromUri(appContext, uri)
+            if (cues.isNullOrEmpty()) {
+                _uiState.update { it.copy(statusMessage = "ملف الترجمة فارغ أو غير مدعوم") }
+            } else {
+                mutateProject("تم استيراد ${cues.size} سطر ترجمة") { proj ->
+                    proj.copy(
+                        subtitleCues = cues,
+                        subtitleConfig = proj.subtitleConfig.copy(burnInEnabled = true)
+                    )
+                }
+            }
+        }
+    }
+
+    fun exportSrtToUri(uri: Uri?) {
+        if (uri == null) return
+        val cues = _uiState.value.project.subtitleCues
+        viewModelScope.launch {
+            val ok = EditorStage6Helper.writeSrtCuesToUri(appContext, uri, cues)
+            _uiState.update {
+                it.copy(statusMessage = if (ok) "تم تصدير ملف الترجمة .srt بنجاح" else "تعذر حفظ ملف .srt")
+            }
+        }
+    }
+
+    fun addSubtitleCue(text: String, durationMs: Long = 2_500L) {
+        val clean = text.trim()
+        if (clean.isBlank()) return
+        val cue = Stage6SubtitleEngine.newCue(_uiState.value.playheadMs, clean, durationMs)
+        mutateProject("تمت إضافة سطر ترجمة") { proj ->
+            proj.copy(
+                subtitleCues = (proj.subtitleCues + cue).sortedBy { it.startMs },
+                subtitleConfig = proj.subtitleConfig.copy(burnInEnabled = true)
+            )
+        }
+    }
+
+    fun updateSubtitleCue(cue: EditableSubtitleCue) {
+        mutateProject(null) { proj ->
+            proj.copy(subtitleCues = proj.subtitleCues.map { if (it.id == cue.id) cue else it }.sortedBy { it.startMs })
+        }
+    }
+
+    fun deleteSubtitleCue(id: String) {
+        mutateProject("تم حذف سطر الترجمة") { proj ->
+            proj.copy(subtitleCues = proj.subtitleCues.filterNot { it.id == id })
+        }
+    }
+
+    fun shiftAllSubtitles(deltaMs: Long) {
+        mutateProject("إزاحة توقيت الترجمة (${deltaMs}ms)") { proj ->
+            proj.copy(
+                subtitleCues = proj.subtitleCues.map { cue ->
+                    val ns = (cue.startMs + deltaMs).coerceAtLeast(0L)
+                    val span = (cue.endMs - cue.startMs).coerceAtLeast(300L)
+                    cue.copy(startMs = ns, endMs = ns + span)
+                }
+            )
+        }
+    }
+
+    fun autoBreakSubtitleLines() {
+        mutateProject("تم تقسيم السطور الطويلة تلقائياً") { proj ->
+            proj.copy(subtitleCues = Stage6SubtitleEngine.autoBreakLongLines(proj.subtitleCues))
+        }
+    }
+
+    fun fixSubtitleOverlaps() {
+        mutateProject("تم إصلاح تداخل توقيت الترجمات") { proj ->
+            proj.copy(subtitleCues = Stage6SubtitleEngine.fixOverlaps(proj.subtitleCues))
+        }
+    }
+
+    fun updateSubtitleConfig(transform: (SubtitleConfig) -> SubtitleConfig) {
+        mutateProject("تحديث مظهر الترجمة") { it.copy(subtitleConfig = transform(it.subtitleConfig)) }
+    }
+
+    fun setDictationListening(listening: Boolean, errorMsg: String? = null) {
+        _uiState.update { st ->
+            st.copy(
+                isListeningDictation = listening,
+                statusMessage = errorMsg ?: st.statusMessage
+            )
+        }
+    }
+
+    fun appendDictatedArabicSubtitle(spokenText: String) {
+        addSubtitleCue(spokenText, durationMs = 3_000L)
+        _uiState.update { it.copy(statusMessage = "تمت إضافة الترجمة بالإملاء الصوتي: $spokenText") }
+    }
+
     override fun onCleared() {
         autoSaveJob?.cancel()
         exportJob?.cancel()
+        _uiState.value.faceScanThumbnails.values.forEach { runCatching { it.recycle() } }
+        _uiState.value.smilingCandidates.forEach { runCatching { it.thumbnail.recycle() } }
         previewPlayer.removeListener(playerListener)
         previewPlayer.release()
         super.onCleared()

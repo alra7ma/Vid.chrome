@@ -185,7 +185,8 @@ class Media3VideoEditorEngine(
         splitCompareEnabled: Boolean = false,
         splitCompareX: Float = 0.5f,
         zebraWarningEnabled: Boolean = false,
-        eisSamples: List<MotionOffsetSample> = emptyList()
+        eisSamples: List<MotionOffsetSample> = emptyList(),
+        project: EditorProjectState? = null
     ): List<Effect> {
         val list = mutableListOf<Effect>()
         if (clip != null) {
@@ -208,6 +209,15 @@ class Media3VideoEditorEngine(
                 aspectRatio.ratioFloat,
                 Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP
             )
+        }
+        if (project != null) {
+            val globalFx = Stage6GlobalOverlayGlEffect(
+                project = project,
+                previewTimelineOffsetMs = clip?.timelineStartMs ?: 0L
+            )
+            if (!globalFx.isNoOp(1280, 720)) {
+                list += globalFx
+            }
         }
         return list
     }
@@ -348,6 +358,10 @@ class Media3VideoEditorEngine(
                     Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP
                 )
             }
+            val stage6Global = Stage6GlobalOverlayGlEffect(project = project, previewTimelineOffsetMs = 0L)
+            if (!stage6Global.isNoOp(1920, 1080)) {
+                globalVideoEffects += stage6Global
+            }
 
             val composition = Composition.Builder(sequences)
                 .setEffects(Effects(emptyList(), globalVideoEffects))
@@ -434,15 +448,24 @@ class Media3VideoEditorEngine(
                 .build()
         }
 
-        // 3. Keyframes (POS_X, POS_Y, SCALE, ROTATION) + Camera Motion + Software EIS
+        // 3. Keyframes (POS_X, POS_Y, SCALE, ROTATION) + Smart Reframe + Camera Motion + Software EIS
         val hasMotionKeyframes = clip.keyframes.any { it.property != KeyframeProperty.OPACITY }
-        if (clip.cameraMotion != CameraMotionPreset.NONE || eisSamples.isNotEmpty() || hasMotionKeyframes) {
+        val hasSmartReframe = clip.smartReframe.enabled && clip.smartReframe.points.isNotEmpty()
+        if (clip.cameraMotion != CameraMotionPreset.NONE || eisSamples.isNotEmpty() || hasMotionKeyframes || hasSmartReframe) {
             val totalUs = (clip.sourceSpanMs * 1000L).coerceAtLeast(1_000_000L)
             effects += object : MatrixTransformation {
                 override fun getMatrix(presentationTimeUs: Long): Matrix {
                     val matrix = Matrix()
                     val timeMs = presentationTimeUs / 1_000L
                     val t = (presentationTimeUs.toFloat() / totalUs.toFloat()).coerceIn(0f, 1f)
+
+                    if (hasSmartReframe) {
+                        val focalX = MlKitVisionEngine.interpolateReframeX(clip.smartReframe.points, timeMs)
+                        val clampedFocal = focalX.coerceIn(0.18f, 0.82f)
+                        val translateNdcX = ((0.5f - clampedFocal) * 1.45f).coerceIn(-0.62f, 0.62f)
+                        matrix.postScale(1.12f, 1.12f)
+                        matrix.postTranslate(translateNdcX, 0f)
+                    }
 
                     if (hasMotionKeyframes) {
                         val kx = KeyframeEngine.evaluate(clip.keyframes, KeyframeProperty.POS_X, timeMs, 0f)
@@ -492,6 +515,12 @@ class Media3VideoEditorEngine(
             splitCompareX = splitCompareX,
             zebraWarningEnabled = zebraWarningEnabled
         )
+
+        // 4b. Stage 6 Per-Clip Face Privacy Blur, Tracked Object Blur/Arrow/Label & Manual Keyframed Blur
+        val clipVisionFx = Stage6ClipVisionGlEffect(clip)
+        if (!clipVisionFx.isNoOp(clip.width, clip.height)) {
+            effects += clipVisionFx
+        }
 
         // 5. OpenGL Artistic/Lens/Motion Shaders, Opacity Keyframes & Clip-Out Transitions
         val opacityKeyframes = clip.keyframes.filter { it.property == KeyframeProperty.OPACITY }

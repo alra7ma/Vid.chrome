@@ -20,8 +20,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Cast
+import androidx.compose.material.icons.rounded.Compress
 import androidx.compose.material.icons.rounded.Difference
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.MovieCreation
 import androidx.compose.material.icons.rounded.PlayCircle
@@ -50,6 +52,9 @@ import com.example.ui.navigation.VidyohatekRoadmapStages
 @Composable
 fun ToolsHubScreen(
     onOpenEditor: () -> Unit = {},
+    onOpenAudioStudio: () -> Unit = {},
+    onOpenAutoCreation: () -> Unit = {},
+    onOpenCompressor: () -> Unit = {},
     onOpenPlayer: () -> Unit,
     onOpenWifiShare: () -> Unit,
     onOpenDlnaCast: () -> Unit,
@@ -74,19 +79,52 @@ fun ToolsHubScreen(
     ) {
         item {
             SectionHeader(
-                title = "المحرر ومختبر الألوان وOpenGL Shaders (المرحلة 4 - 5)",
-                subtitle = "Media3، Keyframes، PIP+كروما، .cube LUTs، Scopes، و23 Shader"
+                title = "المحرر، الألوان والذكاء البصري والترجمة (المرحلة 4 - 6)",
+                subtitle = "Media3، Shaders، ML Kit لحجب الوجوه والتتبع، قوالب، مزامنة وSRT"
             )
         }
 
         item {
             ToolActionRowCard(
-                title = "استوديو المونتاج ومختبر الألوان (Editor + Shaders)",
-                description = "Keyframes، كروما مع Spill، تشويه 4 زوايا، Reinhard، قطّارة WB، العد التنازلي 3-2-1 و23 Shader.",
+                title = "استوديو المونتاج المتكامل (Editor + AI + SRT)",
+                description = "Keyframes، 23 Shader، تغبيش الوجوه وتتبع الأجسام، التأطير 9:16، الفيديو داخل النص، QR والمزامنة والترجمة.",
                 icon = Icons.Rounded.MovieCreation,
                 accent = MaterialTheme.colorScheme.primary,
                 onClick = onOpenEditor,
                 modifier = Modifier.testTag("tools_open_editor")
+            )
+        }
+
+        item {
+            ToolActionRowCard(
+                title = "استوديو هندسة الصوت والإنتاج الإبداعي (المرحلة 7)",
+                description = "MP3/AAC/WAV/OGG/FLAC، ID3 وغلاف، نغمة رنين، FFT 32 نطاق، إزالة الضوضاء، WSOLA، LUFS، مسجل حي، دبلجة فيديو، TTS وAudiogram Pro.",
+                icon = Icons.Rounded.GraphicEq,
+                accent = MaterialTheme.colorScheme.secondary,
+                onClick = onOpenAudioStudio,
+                modifier = Modifier.testTag("tools_open_audio_studio")
+            )
+        }
+
+        item {
+            ToolActionRowCard(
+                title = "استوديو الصناعة التلقائية (المرحلة 8)",
+                description = "فيديو الصور ومزامنة BPM، شبكة كولاج 2-6، ملخص مجلد تلقائي، Time-Lapse وStop-Motion مع Onion Skin، نص لريلز مع TTS، برومو ومؤقتات.",
+                icon = Icons.Rounded.AutoAwesome,
+                accent = MaterialTheme.colorScheme.primary,
+                onClick = onOpenAutoCreation,
+                modifier = Modifier.testTag("tools_open_auto_creation")
+            )
+        }
+
+        item {
+            ToolActionRowCard(
+                title = "الضاغط الذكي والتغليف السريع Lossless (المرحلة 8)",
+                description = "ضغط H.264/HEVC بحجم مستهدف MB وقوالب المنصات، تصدير متعدد المقاسات، ختم مقدمة/خاتمة، مقسم 6 أوضاع، Fast-Start moov وWorkManager.",
+                icon = Icons.Rounded.Compress,
+                accent = MaterialTheme.colorScheme.tertiary,
+                onClick = onOpenCompressor,
+                modifier = Modifier.testTag("tools_open_compressor")
             )
         }
 
@@ -227,7 +265,7 @@ fun ToolsHubScreen(
         item {
             Spacer(modifier = Modifier.height(6.dp))
             SectionHeader(
-                title = "وحدات المراحل القادمة (6 - 14)",
+                title = "وحدات المراحل القادمة (9 - 14)",
                 subtitle = "مسارات جاهزة في هيكل التنقل للمراحل التالية"
             )
         }

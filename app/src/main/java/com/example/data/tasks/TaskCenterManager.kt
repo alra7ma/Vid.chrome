@@ -14,7 +14,10 @@ enum class TaskCategory(val labelAr: String) {
     REMOTE_DOWNLOAD("تنزيل عن بُعد"),
     DLNA_CAST("بث التلفاز"),
     AUTOMATION_PIPELINE("وصفة أتمتة"),
-    MEDIA_SCAN("فحص الوسائط")
+    MEDIA_SCAN("فحص الوسائط"),
+    AUDIO_STUDIO("استوديو الصوت"),
+    AUTO_CREATION("صناعة تلقائية"),
+    BATCH_COMPRESS("ضغط وتغليف")
 }
 
 data class ActiveTaskState(

@@ -29,9 +29,11 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Compress
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Difference
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.MovieCreation
 import androidx.compose.material.icons.rounded.PlayCircle
@@ -108,6 +110,9 @@ fun StudioScreen(
     onOpenLargeFiles: () -> Unit,
     onOpenCodecInspector: () -> Unit,
     onOpenEditor: (Long) -> Unit = {},
+    onOpenAudioStudio: () -> Unit = {},
+    onOpenAutoCreation: () -> Unit = {},
+    onOpenCompressor: () -> Unit = {},
     onOpenRoadmapStage: (RoadmapStageInfo) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -201,16 +206,16 @@ fun StudioScreen(
             }
         }
 
-        // 4. Smart Quick Tools (Stage 4-5 Editor + Color Lab + OpenGL Shaders)
+        // 4. Smart Quick Tools (Stage 4-6 Editor + Color Lab + AI Vision + Subtitles)
         item {
             SectionHeader(
-                title = "نواة المحرر ومختبر الألوان Shaders (المرحلة 4 - 5)",
-                subtitle = "Media3، Keyframes، PIP+كروما، 3D LUTs، Scopes، و23 Shader"
+                title = "نواة المحرر، الألوان والذكاء البصري (المرحلة 4 - 6)",
+                subtitle = "Media3، Keyframes، LUTs، ML Kit، المزامنة، والفيديو داخل النص"
             )
             Spacer(modifier = Modifier.height(10.dp))
             StudioQuickToolCard(
-                title = "محرر الفيديو ومختبر الألوان (Editor + Shaders)",
-                subtitle = "خط زمني بالإيقاع، كروما و4 زوايا، .cube LUTs، Reinhard، عد 3-2-1، و23 Shader",
+                title = "محرر الفيديو المتكامل (Editor + AI + SRT)",
+                subtitle = "تغبيش ML Kit، التأطير 9:16، قوالب وQR، المزامنة الصوتية، وكاريوكي SRT",
                 icon = Icons.Rounded.MovieCreation,
                 accent = MaterialTheme.colorScheme.primary,
                 onClick = { onOpenEditor(0L) },
@@ -218,6 +223,43 @@ fun StudioScreen(
                     .fillMaxWidth()
                     .testTag("studio_tool_editor")
             )
+            Spacer(modifier = Modifier.height(10.dp))
+            StudioQuickToolCard(
+                title = "استوديو هندسة الصوت والإنتاج (Stage 7)",
+                subtitle = "MP3/FLAC/ID3، FFT 32 نطاق، إزالة الضوضاء، WSOLA، LUFS، مسجل حي، TTS وAudiogram",
+                icon = Icons.Rounded.GraphicEq,
+                accent = MaterialTheme.colorScheme.secondary,
+                onClick = onOpenAudioStudio,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("studio_tool_audio_studio")
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                StudioQuickToolCard(
+                    title = "الصناعة التلقائية",
+                    subtitle = "شرائح وإيقاع، كولاج، Time-Lapse ونص لريلز",
+                    icon = Icons.Rounded.AutoAwesome,
+                    accent = MaterialTheme.colorScheme.primary,
+                    onClick = onOpenAutoCreation,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("studio_tool_auto_creation")
+                )
+                StudioQuickToolCard(
+                    title = "الضاغط وLossless",
+                    subtitle = "ضغط MB، متعدد المقاسات، مقسم، Fast-Start",
+                    icon = Icons.Rounded.Compress,
+                    accent = MaterialTheme.colorScheme.tertiary,
+                    onClick = onOpenCompressor,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("studio_tool_compressor")
+                )
+            }
             Spacer(modifier = Modifier.height(14.dp))
             SectionHeader(
                 title = "المشغل، البث والأتمتة (المرحلة 2)",
@@ -548,12 +590,12 @@ fun StudioScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "التقدم الحالي: المرحلة 5 من 14",
+                            text = "التقدم الحالي: المرحلة 8 من 14",
                             style = MaterialTheme.typography.titleSmall
                         )
                         LtrContent {
                             Text(
-                                text = "5 / 14",
+                                text = "8 / 14",
                                 style = MonoMetricStyle.copy(fontWeight = FontWeight.Bold),
                                 color = MaterialTheme.colorScheme.primary
                             )
@@ -561,7 +603,7 @@ fun StudioScreen(
                     }
                     Spacer(modifier = Modifier.height(8.dp))
                     LinearProgressIndicator(
-                        progress = { 5f / 14f },
+                        progress = { 8f / 14f },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(8.dp)
@@ -684,7 +726,7 @@ private fun StudioHeroBanner(
                 ) {
                     AssistChip(
                         onClick = onOpenGallery,
-                        label = { Text("استوديو فيديوهاتك • المرحلة 5") }
+                        label = { Text("استوديو فيديوهاتك • المرحلة 8") }
                     )
                     IconButton(
                         onClick = onRefresh,

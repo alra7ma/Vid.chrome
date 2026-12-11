@@ -59,7 +59,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
@@ -81,6 +84,7 @@ import com.example.data.editor.EditorAspectRatio
 import com.example.data.editor.EditorClip
 import com.example.data.editor.EditorPipLayer
 import com.example.data.editor.EditorProjectState
+import com.example.data.editor.NormalizedPathPoint
 import com.example.data.editor.SafeZoneOverlayMode
 import com.example.data.editor.TimelineEngine
 import com.example.data.editor.TransitionType
@@ -101,9 +105,16 @@ fun EditorPreviewViewport(
     isEyedropperActive: Boolean = false,
     selectedPip: EditorPipLayer? = null,
     isCornerWarpEditActive: Boolean = false,
+    isObjectTrackPickMode: Boolean = false,
+    isFreehandDrawMode: Boolean = false,
+    freehandPendingPoints: List<NormalizedPathPoint> = emptyList(),
+    freehandDrawColorArgb: Long = 0xFFFF4D6DL,
     onSplitCompareXChange: (Float) -> Unit = {},
     onEyedropperTap: (Float, Float) -> Unit = { _, _ -> },
     onWarpCornerDrag: (Int, Float, Float) -> Unit = { _, _, _ -> },
+    onObjectTrackTap: (Float, Float) -> Unit = { _, _ -> },
+    onFreehandPoint: (Float, Float) -> Unit = { _, _ -> },
+    onFreehandEnd: () -> Unit = {},
     onTogglePlay: () -> Unit,
     onSeekMs: (Long) -> Unit,
     onAddClipsClick: () -> Unit,
@@ -295,6 +306,76 @@ fun EditorPreviewViewport(
                                         }
                                 )
                             }
+                        }
+                    }
+
+                    // Interactive Object Tracking Seed Tap Overlay
+                    if (isObjectTrackPickMode) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color(0x28FFD166))
+                                .pointerInput(Unit) {
+                                    detectTapGestures { offset ->
+                                        val nx = (offset.x / size.width.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
+                                        val ny = (offset.y / size.height.toFloat().coerceAtLeast(1f)).coerceIn(0f, 1f)
+                                        onObjectTrackTap(nx, ny)
+                                    }
+                                }
+                        ) {
+                            MiniBadge(
+                                text = "اضغط على الجسم المتحرك لتتبعه",
+                                bgColor = Color(0xCCD97706)
+                            )
+                        }
+                    }
+
+                    // Interactive Freehand Path Drawing Overlay
+                    if (isFreehandDrawMode) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color(0x1800E5A3))
+                                .pointerInput(Unit) {
+                                    detectDragGestures(
+                                        onDragStart = { start ->
+                                            onFreehandPoint(
+                                                start.x / size.width.toFloat().coerceAtLeast(1f),
+                                                start.y / size.height.toFloat().coerceAtLeast(1f)
+                                            )
+                                        },
+                                        onDrag = { change, _ ->
+                                            change.consume()
+                                            onFreehandPoint(
+                                                change.position.x / size.width.toFloat().coerceAtLeast(1f),
+                                                change.position.y / size.height.toFloat().coerceAtLeast(1f)
+                                            )
+                                        },
+                                        onDragEnd = { onFreehandEnd() }
+                                    )
+                                }
+                        ) {
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                if (freehandPendingPoints.size >= 2) {
+                                    val path = Path()
+                                    path.moveTo(
+                                        freehandPendingPoints.first().x * size.width,
+                                        freehandPendingPoints.first().y * size.height
+                                    )
+                                    freehandPendingPoints.drop(1).forEach { pt ->
+                                        path.lineTo(pt.x * size.width, pt.y * size.height)
+                                    }
+                                    drawPath(
+                                        path = path,
+                                        color = Color(freehandDrawColorArgb),
+                                        style = Stroke(width = 7f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                                    )
+                                }
+                            }
+                            MiniBadge(
+                                text = "ارسم بإصبعك على الشاشة",
+                                bgColor = Color(0xCC00B894)
+                            )
                         }
                     }
 
@@ -645,6 +726,56 @@ fun MultiTrackTimelinePanel(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     }
+                                }
+                            }
+                        }
+                    }
+
+                    // Stage 6 Subtitles / Text / Chapters Track Strip
+                    if (project.subtitleCues.isNotEmpty() || project.chapterMarkers.isNotEmpty() || project.textOverlays.isNotEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .width(contentWidthDp)
+                                .height(24.dp)
+                        ) {
+                            project.subtitleCues.forEach { cue ->
+                                val offsetDp = ((cue.startMs / 1000f) * liveZoom).dp
+                                val widthDp = (((cue.endMs - cue.startMs) / 1000f) * liveZoom).coerceAtLeast(48f).dp
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = Color(0xFF1F4E5F),
+                                    modifier = Modifier
+                                        .offset(x = offsetDp)
+                                        .width(widthDp)
+                                        .height(22.dp)
+                                ) {
+                                    Text(
+                                        text = cue.text,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                            project.chapterMarkers.forEach { ch ->
+                                val offsetDp = ((ch.startMs / 1000f) * liveZoom).dp
+                                Surface(
+                                    shape = RoundedCornerShape(4.dp),
+                                    color = Color(0xFF00B894),
+                                    modifier = Modifier
+                                        .offset(x = offsetDp)
+                                        .height(20.dp)
+                                        .clickable { onSeekMs(ch.startMs) }
+                                ) {
+                                    Text(
+                                        text = "★ ${ch.title}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.Black,
+                                        maxLines = 1,
+                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                    )
                                 }
                             }
                         }

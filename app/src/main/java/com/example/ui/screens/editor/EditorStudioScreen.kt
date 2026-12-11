@@ -1,5 +1,7 @@
 package com.example.ui.screens.editor
 
+import android.Manifest
+import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -52,6 +54,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,11 +63,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.core.util.FormatUtils
+import com.example.data.editor.ArabicSpeechDictationController
 import com.example.data.editor.TimelineEditMode
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -134,6 +140,56 @@ fun EditorStudioScreen(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         viewModel.addPipLayerUri(uri)
+    }
+
+    val importSrtLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        viewModel.importSrtUri(uri)
+    }
+
+    val exportSrtLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/x-subrip")
+    ) { uri ->
+        viewModel.exportSrtToUri(uri)
+    }
+
+    val context = LocalContext.current
+    val dictationController = remember {
+        ArabicSpeechDictationController(
+            context = context,
+            onResultText = { spoken -> viewModel.appendDictatedArabicSubtitle(spoken) },
+            onStateChanged = { listening, err -> viewModel.setDictationListening(listening, err) }
+        )
+    }
+    DisposableEffect(dictationController) {
+        onDispose { dictationController.stop() }
+    }
+
+    val recordAudioPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            dictationController.startListening()
+        } else {
+            viewModel.setDictationListening(false, "يلزم منح إذن الميكروفون لاستخدام الإملاء الصوتي")
+        }
+    }
+
+    val toggleArabicDictation: () -> Unit = {
+        if (state.isListeningDictation) {
+            dictationController.stop()
+        } else {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.RECORD_AUDIO
+            ) == PackageManager.PERMISSION_GRANTED
+            if (granted) {
+                dictationController.startListening()
+            } else {
+                recordAudioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            }
+        }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -211,9 +267,16 @@ fun EditorStudioScreen(
                     isEyedropperActive = state.isEyedropperActive,
                     selectedPip = state.selectedPip,
                     isCornerWarpEditActive = state.isCornerWarpEditActive,
+                    isObjectTrackPickMode = state.isObjectTrackPickMode,
+                    isFreehandDrawMode = state.isFreehandDrawMode,
+                    freehandPendingPoints = state.freehandPendingPoints,
+                    freehandDrawColorArgb = state.freehandDrawColorArgb,
                     onSplitCompareXChange = viewModel::setBeforeAfterSplitX,
                     onEyedropperTap = viewModel::applyEyedropperWhiteBalanceAt,
                     onWarpCornerDrag = viewModel::updatePipWarpCorner,
+                    onObjectTrackTap = viewModel::detectAndTrackObjectAt,
+                    onFreehandPoint = viewModel::appendFreehandPoint,
+                    onFreehandEnd = viewModel::finishFreehandStroke,
                     onTogglePlay = viewModel::togglePlayPause,
                     onSeekMs = viewModel::seekToTimelineMs,
                     onAddClipsClick = { showAddClipSheet = true }
@@ -309,6 +372,13 @@ fun EditorStudioScreen(
                     onImportPortableClick = {
                         importPortableLauncher.launch(arrayOf("application/json", "*/*"))
                     },
+                    onImportSrtClick = {
+                        importSrtLauncher.launch(arrayOf("text/plain", "application/x-subrip", "text/vtt", "*/*"))
+                    },
+                    onExportSrtClick = {
+                        exportSrtLauncher.launch("${state.project.title.ifBlank { "subtitles" }}.srt")
+                    },
+                    onToggleArabicDictation = toggleArabicDictation,
                     modifier = Modifier.weight(1f)
                 )
             }

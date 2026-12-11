@@ -620,4 +620,88 @@ object GlslShaderCatalog {
             gl_FragColor = vec4(mix(bg.rgb, blended, clamp(alpha, 0.0, 1.0)), bg.a);
         }
     """
+
+    const val STAGE6_COMPOSITOR_FRAGMENT_SHADER = """
+        precision mediump float;
+        uniform sampler2D uTexSampler;
+        uniform sampler2D uOverlaySampler;
+        uniform sampler2D uTextMatteSampler;
+        varying vec2 vTexSamplingCoord;
+
+        uniform vec2 uTexelSize;
+        uniform int uBlurCount;
+        uniform vec4 uBlurRect0;
+        uniform vec4 uBlurRect1;
+        uniform vec4 uBlurRect2;
+        uniform vec4 uBlurRect3;
+        uniform vec4 uBlurRect4;
+        uniform vec4 uBlurRect5;
+        uniform vec4 uBlurRect6;
+        uniform vec4 uBlurRect7;
+        uniform float uBlurStrength;
+        uniform float uHasOverlay;
+        uniform float uHasTextMatte;
+
+        vec3 sampleRegionBlur(vec2 uv, float strength) {
+            float cell = mix(220.0, 26.0, clamp(strength, 0.0, 1.0));
+            vec2 pxUv = (floor(uv * cell) + 0.5) / cell;
+            vec2 off = uTexelSize * (4.0 + 10.0 * strength);
+            vec3 acc = texture2D(uTexSampler, pxUv).rgb * 0.40;
+            acc += texture2D(uTexSampler, clamp(pxUv + vec2(off.x, 0.0), 0.0, 1.0)).rgb * 0.15;
+            acc += texture2D(uTexSampler, clamp(pxUv - vec2(off.x, 0.0), 0.0, 1.0)).rgb * 0.15;
+            acc += texture2D(uTexSampler, clamp(pxUv + vec2(0.0, off.y), 0.0, 1.0)).rgb * 0.15;
+            acc += texture2D(uTexSampler, clamp(pxUv - vec2(0.0, off.y), 0.0, 1.0)).rgb * 0.15;
+            return acc;
+        }
+
+        float evalBlurRect(vec2 canvasUv, vec4 r) {
+            if (canvasUv.x >= r.x && canvasUv.x <= r.z && canvasUv.y >= r.y && canvasUv.y <= r.w) {
+                vec2 center = vec2((r.x + r.z) * 0.5, (r.y + r.w) * 0.5);
+                vec2 halfSize = max(vec2(0.005), vec2((r.z - r.x) * 0.5, (r.w - r.y) * 0.5));
+                float ell = length((canvasUv - center) / halfSize);
+                return 1.0 - smoothstep(0.75, 1.08, ell);
+            }
+            return 0.0;
+        }
+
+        void main() {
+            vec2 uv = vTexSamplingCoord;
+            // Convert GL bottom-up UV to top-down Canvas & ML Kit coordinates
+            vec2 canvasUv = vec2(uv.x, 1.0 - uv.y);
+            vec4 src = texture2D(uTexSampler, uv);
+            vec3 col = src.rgb;
+
+            if (uBlurCount > 0) {
+                float insideBlur = 0.0;
+                if (uBlurCount > 0) insideBlur = max(insideBlur, evalBlurRect(canvasUv, uBlurRect0));
+                if (uBlurCount > 1) insideBlur = max(insideBlur, evalBlurRect(canvasUv, uBlurRect1));
+                if (uBlurCount > 2) insideBlur = max(insideBlur, evalBlurRect(canvasUv, uBlurRect2));
+                if (uBlurCount > 3) insideBlur = max(insideBlur, evalBlurRect(canvasUv, uBlurRect3));
+                if (uBlurCount > 4) insideBlur = max(insideBlur, evalBlurRect(canvasUv, uBlurRect4));
+                if (uBlurCount > 5) insideBlur = max(insideBlur, evalBlurRect(canvasUv, uBlurRect5));
+                if (uBlurCount > 6) insideBlur = max(insideBlur, evalBlurRect(canvasUv, uBlurRect6));
+                if (uBlurCount > 7) insideBlur = max(insideBlur, evalBlurRect(canvasUv, uBlurRect7));
+                if (insideBlur > 0.01) {
+                    vec3 blurred = sampleRegionBlur(uv, uBlurStrength);
+                    col = mix(col, blurred, insideBlur);
+                }
+            }
+
+            if (uHasTextMatte > 0.5) {
+                vec4 matte = texture2D(uTextMatteSampler, canvasUv);
+                float letterMask = clamp(matte.a, 0.0, 1.0);
+                // Show full-brightness playing video inside Arabic letter shapes, dim outside
+                vec3 dimBg = col * 0.14 + vec3(0.03, 0.04, 0.07);
+                vec3 rim = vec3(0.0, 0.90, 0.64) * smoothstep(0.15, 0.5, letterMask) * (1.0 - smoothstep(0.5, 0.95, letterMask));
+                col = mix(dimBg, col * 1.12, letterMask) + rim * 0.45;
+            }
+
+            if (uHasOverlay > 0.5) {
+                vec4 ov = texture2D(uOverlaySampler, canvasUv);
+                col = mix(col, ov.rgb, clamp(ov.a, 0.0, 1.0));
+            }
+
+            gl_FragColor = vec4(clamp(col, 0.0, 1.0), src.a);
+        }
+    """
 }

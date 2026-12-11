@@ -7,6 +7,8 @@ import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+import com.example.data.audio.AudioCodecAndTagEngine
+import com.example.data.audio.AudiogramVideoGenerator
 import com.example.data.downloader.DownloadMode
 import com.example.data.downloader.DownloadRequestSpec
 import com.example.data.downloader.HlsDashMuxerEngine
@@ -27,9 +29,14 @@ import com.example.data.player.ClipAndGifExporter
 import com.example.data.player.FrameColorEngine
 import com.example.data.repository.MediaRepository
 import com.example.data.repository.StudioRepository
+import com.example.data.stage8.AutoFolderHighlightPlanner
+import com.example.data.stage8.CanvasVideoCreationEngine
+import com.example.data.stage8.LosslessVideoToolsEngine
+import com.example.data.stage8.SmartCompressorEngine
 import com.example.data.tasks.AutomationPipelineRunner
 import com.example.data.tasks.TaskCenterManager
 import com.example.worker.DownloadWorkScheduler
+import com.example.worker.Stage8BatchScheduler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -167,6 +174,36 @@ class AppContainer(context: Context) {
 
     val media3VideoEditorEngine: Media3VideoEditorEngine by lazy {
         Media3VideoEditorEngine(appContext, videoAnalyzerEngine)
+    }
+
+    // Stage 7: Full Audio Engineering & Creative Studio
+    val audioCodecAndTagEngine: AudioCodecAndTagEngine by lazy {
+        AudioCodecAndTagEngine(appContext)
+    }
+
+    val audiogramVideoGenerator: AudiogramVideoGenerator by lazy {
+        AudiogramVideoGenerator(appContext, audioCodecAndTagEngine)
+    }
+
+    // Stage 8: Auto Content Creation, Smart Compressor & Lossless Tools
+    val losslessVideoToolsEngine: LosslessVideoToolsEngine by lazy {
+        LosslessVideoToolsEngine(appContext, audioCodecAndTagEngine)
+    }
+
+    val smartCompressorEngine: SmartCompressorEngine by lazy {
+        SmartCompressorEngine(appContext, losslessVideoToolsEngine)
+    }
+
+    val autoFolderHighlightPlanner: AutoFolderHighlightPlanner by lazy {
+        AutoFolderHighlightPlanner(appContext, losslessVideoToolsEngine)
+    }
+
+    val canvasVideoCreationEngine: CanvasVideoCreationEngine by lazy {
+        CanvasVideoCreationEngine(appContext, audioCodecAndTagEngine, losslessVideoToolsEngine)
+    }
+
+    val stage8BatchScheduler: Stage8BatchScheduler by lazy {
+        Stage8BatchScheduler(appContext)
     }
 
     @OptIn(UnstableApi::class)

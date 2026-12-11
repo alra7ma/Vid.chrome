@@ -67,28 +67,12 @@ object TimelineEngine {
 
         if (project.editMode == TimelineEditMode.RIPPLE) {
             val rebased = recomputeSequentialPositions(updatedClips)
-            val updatedOverlays = shiftLinkedLayers(
-                overlays = project.overlayLayers,
-                thresholdTimelineMs = target.timelineStartMs + oldDur,
+            val threshold = target.timelineStartMs + oldDur
+            return applyRippleLayerShifts(
+                project = project.copy(clips = rebased),
+                thresholdTimelineMs = threshold,
                 deltaMs = delta,
                 deletedClipId = null
-            )
-            val updatedAudio = shiftAudioLayers(
-                layers = project.audioLayers,
-                thresholdTimelineMs = target.timelineStartMs + oldDur,
-                deltaMs = delta
-            )
-            val updatedPips = shiftPipLayers(
-                layers = project.pipLayers,
-                thresholdTimelineMs = target.timelineStartMs + oldDur,
-                deltaMs = delta
-            )
-            return project.copy(
-                clips = rebased,
-                overlayLayers = updatedOverlays,
-                audioLayers = updatedAudio,
-                pipLayers = updatedPips,
-                updatedAt = System.currentTimeMillis()
             )
         }
 
@@ -155,28 +139,11 @@ object TimelineEngine {
 
         return if (project.editMode == TimelineEditMode.RIPPLE) {
             val rebased = recomputeSequentialPositions(remaining)
-            val shiftedOverlays = shiftLinkedLayers(
-                overlays = project.overlayLayers,
+            applyRippleLayerShifts(
+                project = project.copy(clips = rebased),
                 thresholdTimelineMs = target.timelineStartMs + target.effectiveDurationMs,
                 deltaMs = -target.effectiveDurationMs,
                 deletedClipId = clipId
-            )
-            val shiftedAudio = shiftAudioLayers(
-                layers = project.audioLayers,
-                thresholdTimelineMs = target.timelineStartMs + target.effectiveDurationMs,
-                deltaMs = -target.effectiveDurationMs
-            )
-            val shiftedPips = shiftPipLayers(
-                layers = project.pipLayers,
-                thresholdTimelineMs = target.timelineStartMs + target.effectiveDurationMs,
-                deltaMs = -target.effectiveDurationMs
-            )
-            project.copy(
-                clips = rebased,
-                overlayLayers = shiftedOverlays,
-                audioLayers = shiftedAudio,
-                pipLayers = shiftedPips,
-                updatedAt = System.currentTimeMillis()
             )
         } else {
             project.copy(
@@ -411,6 +378,53 @@ object TimelineEngine {
         }
         return project.copy(
             clips = if (project.editMode == TimelineEditMode.RIPPLE) recomputeSequentialPositions(updated) else updated,
+            updatedAt = System.currentTimeMillis()
+        )
+    }
+
+    private fun applyRippleLayerShifts(
+        project: EditorProjectState,
+        thresholdTimelineMs: Long,
+        deltaMs: Long,
+        deletedClipId: String?
+    ): EditorProjectState {
+        return project.copy(
+            overlayLayers = shiftLinkedLayers(project.overlayLayers, thresholdTimelineMs, deltaMs, deletedClipId),
+            audioLayers = shiftAudioLayers(project.audioLayers, thresholdTimelineMs, deltaMs),
+            pipLayers = shiftPipLayers(project.pipLayers, thresholdTimelineMs, deltaMs),
+            textOverlays = project.textOverlays.map { item ->
+                if (item.startMs >= thresholdTimelineMs) {
+                    val ns = (item.startMs + deltaMs).coerceAtLeast(0L)
+                    val span = (item.endMs - item.startMs).coerceAtLeast(300L)
+                    item.copy(startMs = ns, endMs = ns + span)
+                } else item
+            },
+            motionGraphics = project.motionGraphics.map { item ->
+                if (item.startMs >= thresholdTimelineMs) {
+                    val ns = (item.startMs + deltaMs).coerceAtLeast(0L)
+                    val span = (item.endMs - item.startMs).coerceAtLeast(300L)
+                    item.copy(startMs = ns, endMs = ns + span)
+                } else item
+            },
+            chapterMarkers = project.chapterMarkers.map { ch ->
+                if (ch.startMs >= thresholdTimelineMs) {
+                    ch.copy(startMs = (ch.startMs + deltaMs).coerceAtLeast(0L))
+                } else ch
+            },
+            pathOverlays = project.pathOverlays.map { path ->
+                if (path.startMs >= thresholdTimelineMs) {
+                    val ns = (path.startMs + deltaMs).coerceAtLeast(0L)
+                    val span = (path.endMs - path.startMs).coerceAtLeast(300L)
+                    path.copy(startMs = ns, endMs = ns + span)
+                } else path
+            },
+            subtitleCues = project.subtitleCues.map { cue ->
+                if (cue.startMs >= thresholdTimelineMs) {
+                    val ns = (cue.startMs + deltaMs).coerceAtLeast(0L)
+                    val span = (cue.endMs - cue.startMs).coerceAtLeast(300L)
+                    cue.copy(startMs = ns, endMs = ns + span)
+                } else cue
+            },
             updatedAt = System.currentTimeMillis()
         )
     }

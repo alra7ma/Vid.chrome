@@ -17,10 +17,12 @@ android {
     applicationId = "com.aistudio.vidyohatek.kmqxrz"
     minSdk = 24
     targetSdk = 36
-    val ciVersionCode = System.getenv("APP_VERSION_CODE")?.toIntOrNull()
+    val ciVersionCode = providers.environmentVariable("APP_VERSION_CODE").orNull?.toIntOrNull()
     val propVersionCode = (project.findProperty("versionCode") as? String)?.toIntOrNull()
     versionCode = ciVersionCode ?: propVersionCode ?: 1
-    versionName = System.getenv("APP_VERSION_NAME") ?: "1.0.${ciVersionCode ?: 0}"
+    val ciVersionName = providers.environmentVariable("APP_VERSION_NAME").orNull
+    val propVersionName = project.findProperty("versionName") as? String
+    versionName = ciVersionName ?: propVersionName ?: "1.0.${ciVersionCode ?: propVersionCode ?: 0}"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -95,10 +97,10 @@ dependencies {
   // implementation(platform(libs.firebase.bom))
   // implementation(libs.accompanist.permissions)
   implementation(libs.androidx.activity.compose)
-  // implementation(libs.androidx.camera.camera2)
-  // implementation(libs.androidx.camera.core)
-  // implementation(libs.androidx.camera.lifecycle)
-  // implementation(libs.androidx.camera.view)
+  implementation(libs.androidx.camera.camera2)
+  implementation(libs.androidx.camera.core)
+  implementation(libs.androidx.camera.lifecycle)
+  implementation(libs.androidx.camera.view)
   implementation(libs.androidx.compose.material.icons.core)
   implementation(libs.androidx.compose.material.icons.extended)
   implementation(libs.androidx.compose.material3)
@@ -124,6 +126,8 @@ dependencies {
   implementation(libs.youtubedl.ffmpeg)
   implementation(libs.zxing.core)
   implementation(libs.coil.compose)
+  implementation(libs.mlkit.face.detection)
+  implementation(libs.mlkit.tracking)
   // implementation(libs.converter.moshi)
   // implementation(libs.firebase.ai)
   // Uncomment to use Firestore:

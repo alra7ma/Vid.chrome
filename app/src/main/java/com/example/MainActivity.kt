@@ -68,6 +68,8 @@ import com.example.data.local.prefs.UserSettings
 import com.example.di.AppContainer
 import com.example.domain.model.VideoItem
 import com.example.ui.navigation.AppRoute
+import com.example.ui.screens.audio.AudioStudioScreen
+import com.example.ui.screens.audio.AudioStudioViewModel
 import com.example.ui.screens.codecs.CodecInspectorScreen
 import com.example.ui.screens.codecs.CodecInspectorViewModel
 import com.example.ui.screens.dlna.DlnaCasterScreen
@@ -86,6 +88,10 @@ import com.example.ui.screens.settings.SettingsScreen
 import com.example.ui.screens.settings.SettingsViewModel
 import com.example.ui.screens.sniffer.WebSnifferScreen
 import com.example.ui.screens.sniffer.WebSnifferViewModel
+import com.example.ui.screens.stage8.AutoCreationScreen
+import com.example.ui.screens.stage8.AutoCreationViewModel
+import com.example.ui.screens.stage8.SmartCompressorScreen
+import com.example.ui.screens.stage8.SmartCompressorViewModel
 import com.example.ui.screens.storage.LargeFilesScreen
 import com.example.ui.screens.storage.StorageDashboardScreen
 import com.example.ui.screens.storage.StorageViewModel
@@ -475,6 +481,15 @@ private fun VidyohatekAppRoot(
                                 onOpenEditor = { draftId ->
                                     navController.navigate(AppRoute.EditorStudio(projectId = draftId))
                                 },
+                                onOpenAudioStudio = {
+                                    navController.navigate(AppRoute.AudioStudio())
+                                },
+                                onOpenAutoCreation = {
+                                    navController.navigate(AppRoute.AutoCreationStudio())
+                                },
+                                onOpenCompressor = {
+                                    navController.navigate(AppRoute.Compressor())
+                                },
                                 onOpenRoadmapStage = { stage ->
                                     navController.navigate(
                                         AppRoute.UpcomingStage(stage.stageNumber, stage.title, stage.summary)
@@ -506,6 +521,9 @@ private fun VidyohatekAppRoot(
                         composable<AppRoute.ToolsHub> {
                             ToolsHubScreen(
                                 onOpenEditor = { navController.navigate(AppRoute.EditorStudio()) },
+                                onOpenAudioStudio = { navController.navigate(AppRoute.AudioStudio()) },
+                                onOpenAutoCreation = { navController.navigate(AppRoute.AutoCreationStudio()) },
+                                onOpenCompressor = { navController.navigate(AppRoute.Compressor()) },
                                 onOpenPlayer = { openFirstAvailableVideoInPlayer() },
                                 onOpenWifiShare = { navController.navigate(AppRoute.WifiShare) },
                                 onOpenDlnaCast = { navController.navigate(AppRoute.DlnaCast()) },
@@ -725,6 +743,67 @@ private fun VidyohatekAppRoot(
                                 viewModel = vm,
                                 initialProjectId = args.projectId,
                                 initialVideoUri = args.initialVideoUri,
+                                onBack = { navController.popBackStack() }
+                            )
+                        }
+
+                        composable<AppRoute.AudioStudio> { entry ->
+                            val args = entry.toRoute<AppRoute.AudioStudio>()
+                            val vm: AudioStudioViewModel = viewModel(
+                                factory = AudioStudioViewModel.Factory(
+                                    context = applicationContextSafe(container),
+                                    studioRepository = container.studioRepository,
+                                    codecEngine = container.audioCodecAndTagEngine,
+                                    audiogramGenerator = container.audiogramVideoGenerator,
+                                    taskCenterManager = container.taskCenterManager
+                                )
+                            )
+                            AudioStudioScreen(
+                                viewModel = vm,
+                                initialMediaUri = args.initialMediaUri,
+                                onBack = { navController.popBackStack() }
+                            )
+                        }
+
+                        composable<AppRoute.AutoCreationStudio> { entry ->
+                            val args = entry.toRoute<AppRoute.AutoCreationStudio>()
+                            val vm: AutoCreationViewModel = viewModel(
+                                factory = AutoCreationViewModel.Factory(
+                                    context = applicationContextSafe(container),
+                                    studioRepository = container.studioRepository,
+                                    audioEngine = container.audioCodecAndTagEngine,
+                                    canvasEngine = container.canvasVideoCreationEngine,
+                                    highlightPlanner = container.autoFolderHighlightPlanner,
+                                    taskCenterManager = container.taskCenterManager
+                                )
+                            )
+                            AutoCreationScreen(
+                                viewModel = vm,
+                                initialTab = args.initialTab,
+                                onPlayGeneratedVideo = { uriStr, titleStr ->
+                                    navController.navigate(AppRoute.VideoPlayer(uriStr, titleStr))
+                                },
+                                onBack = { navController.popBackStack() }
+                            )
+                        }
+
+                        composable<AppRoute.Compressor> { entry ->
+                            val args = entry.toRoute<AppRoute.Compressor>()
+                            val vm: SmartCompressorViewModel = viewModel(
+                                factory = SmartCompressorViewModel.Factory(
+                                    studioRepository = container.studioRepository,
+                                    compressorEngine = container.smartCompressorEngine,
+                                    losslessTools = container.losslessVideoToolsEngine,
+                                    batchScheduler = container.stage8BatchScheduler,
+                                    taskCenterManager = container.taskCenterManager
+                                )
+                            )
+                            SmartCompressorScreen(
+                                viewModel = vm,
+                                initialVideoUri = args.initialVideoUri,
+                                onPlayOutputVideo = { uriStr, titleStr ->
+                                    navController.navigate(AppRoute.VideoPlayer(uriStr, titleStr))
+                                },
                                 onBack = { navController.popBackStack() }
                             )
                         }

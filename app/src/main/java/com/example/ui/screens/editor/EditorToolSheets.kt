@@ -90,6 +90,9 @@ fun EditorToolTabContent(
     onImportCubeLut: () -> Unit,
     onExportPortableClick: () -> Unit,
     onImportPortableClick: () -> Unit,
+    onImportSrtClick: () -> Unit = {},
+    onExportSrtClick: () -> Unit = {},
+    onToggleArabicDictation: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val clip = state.selectedClip
@@ -105,6 +108,21 @@ fun EditorToolTabContent(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         when (state.activeTab) {
+            EditorToolTab.AI_PRIVACY_SYNC -> {
+                EditorAiPrivacyAndSyncSheet(state = state, viewModel = viewModel)
+            }
+            EditorToolTab.TEXT_GRAPHICS -> {
+                EditorTextAndTemplatesSheet(state = state, viewModel = viewModel)
+            }
+            EditorToolTab.SUBTITLES_SRT -> {
+                EditorSubtitlesSheet(
+                    state = state,
+                    viewModel = viewModel,
+                    onImportSrtClick = onImportSrtClick,
+                    onExportSrtClick = onExportSrtClick,
+                    onToggleArabicDictation = onToggleArabicDictation
+                )
+            }
             EditorToolTab.COLOR_LAB -> {
                 EditorColorLabSheet(
                     state = state,

@@ -10,25 +10,42 @@ permissions:
   contents: read
 
 jobs:
-  test-and-build-apk:
-    name: Run Unit Tests & Build Signed APK
+  build-and-test-apk:
+    name: Build Signed APK & Run Tests
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17
+      - name: Set up JDK 21 (Required for AGP 9.1.1 & SDK 36)
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "21"
 
-      - name: Set up Android SDK & Gradle
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Accept Android SDK Licenses & Install SDK 36.1
+        run: |
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          sdkmanager "platform-tools" "build-tools;36.0.0" "platforms;android-36" "platforms;android-36.1" || true
+
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 9.3.1
 
-      - name: Ensure gradlew is executable
-        run: chmod +x ./gradlew
+      - name: Prepare Gradle Command
+        run: |
+          if [ -f "gradlew" ] && [ -f "gradle/wrapper/gradle-wrapper.jar" ]; then
+            sed -i 's/\r$//' gradlew
+            chmod +x ./gradlew
+            echo "GRADLE_CMD=./gradlew" >> "$GITHUB_ENV"
+          else
+            echo "GRADLE_CMD=gradle" >> "$GITHUB_ENV"
+          fi
 
       - name: Prepare Consistent Signing Keystore
         id: signing
@@ -38,14 +55,14 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           if [ -n "$KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/my-upload-key.jks"
+            echo "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > "$RUNNER_TEMP/my-upload-key.jks"
             echo "mode=release" >> "$GITHUB_OUTPUT"
             echo "KEYSTORE_PATH=$RUNNER_TEMP/my-upload-key.jks" >> "$GITHUB_ENV"
           else
             if [ -f "debug.keystore.base64" ]; then
-              base64 -d debug.keystore.base64 > debug.keystore
+              tr -d '\r\n ' < debug.keystore.base64 | base64 -d > debug.keystore
             fi
-            if [ ! -f "debug.keystore" ]; then
+            if [ ! -s "debug.keystore" ]; then
               keytool -genkeypair -v \
                 -keystore debug.keystore \
                 -storepass android \
@@ -68,21 +85,32 @@ jobs:
           echo "APP_VERSION_NAME=$NEW_NAME" >> "$GITHUB_ENV"
           echo "Building versionCode=$NEW_CODE versionName=$NEW_NAME"
 
-      - name: Run Unit & Robolectric Tests
-        run: ./gradlew :app:testDebugUnitTest --no-daemon
-
       - name: Build Signed Release APK
         if: steps.signing.outputs.mode == 'release'
         env:
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: ./gradlew :app:assembleRelease --no-daemon
+        run: |
+          $GRADLE_CMD :app:assembleRelease \
+            -PversionCode=${{ env.APP_VERSION_CODE }} \
+            -PversionName=${{ env.APP_VERSION_NAME }} \
+            --no-daemon \
+            --no-configuration-cache \
+            --max-workers=2 \
+            --stacktrace
 
       - name: Build Signed Debug APK (Consistent Keystore)
         if: steps.signing.outputs.mode == 'debug'
-        run: ./gradlew :app:assembleDebug --no-daemon
+        run: |
+          $GRADLE_CMD :app:assembleDebug \
+            -PversionCode=${{ env.APP_VERSION_CODE }} \
+            -PversionName=${{ env.APP_VERSION_NAME }} \
+            --no-daemon \
+            --no-configuration-cache \
+            --max-workers=2 \
+            --stacktrace
 
-      - name: Locate Built APK
+      - name: Locate & Verify Built APK
         id: apk
         run: |
           if [ "${{ steps.signing.outputs.mode }}" = "release" ]; then
@@ -94,8 +122,12 @@ jobs:
             echo "APK not found at $APK_PATH"
             exit 1
           fi
-          echo "path=$APK_PATH" >> "$GITHUB_OUTPUT"
-          ls -lh "$APK_PATH"
+          OUT_DIR="$RUNNER_TEMP/apk_out"
+          mkdir -p "$OUT_DIR"
+          OUT_APK="$OUT_DIR/Vidyohatek-v${{ env.APP_VERSION_NAME }}.apk"
+          cp "$APK_PATH" "$OUT_APK"
+          echo "path=$OUT_APK" >> "$GITHUB_OUTPUT"
+          ls -lh "$OUT_APK"
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
@@ -103,3 +135,11 @@ jobs:
           name: vidyohatek-v${{ env.APP_VERSION_NAME }}-apk
           path: ${{ steps.apk.outputs.path }}
           retention-days: 30
+
+      - name: Run Unit & Robolectric Tests
+        run: |
+          $GRADLE_CMD :app:testDebugUnitTest \
+            --no-daemon \
+            --no-configuration-cache \
+            --max-workers=2 \
+            --stacktrace
