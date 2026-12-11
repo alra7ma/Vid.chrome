@@ -1,0 +1,15 @@
+<resources>
+    <string name="app_name">فيديوهاتك</string>
+    <string name="shortcut_gallery_short">المعرض</string>
+    <string name="shortcut_gallery_long">معرض الوسائط الذكي</string>
+    <string name="shortcut_duplicates_short">التكرار</string>
+    <string name="shortcut_duplicates_long">مكتشف الفيديوهات المكررة</string>
+    <string name="shortcut_storage_short">التخزين</string>
+    <string name="shortcut_storage_long">لوحة التخزين والملفات الضخمة</string>
+    <string name="shortcut_codecs_short">الترميز</string>
+    <string name="shortcut_codecs_long">فاحص قدرات العتاد والترميز</string>
+    <string name="nav_studio">الاستوديو</string>
+    <string name="nav_gallery">المعرض</string>
+    <string name="nav_tools">الأدوات</string>
+    <string name="nav_settings">الإعدادات</string>
+</resources>

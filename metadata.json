@@ -1,0 +1,6 @@
+{
+  "name": "فيديوهاتك",
+  "description": "استوديو ومعرض ذكي لإدارة الفيديو، كشف التكرار بالبصمة البصرية، فحص التخزين وقدرات الترميز بالعتاد.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="shortcut_gallery"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_gallery"
+        android:shortcutShortLabel="@string/shortcut_gallery_short"
+        android:shortcutLongLabel="@string/shortcut_gallery_long">
+        <intent
+            android:action="com.aistudio.vidyohatek.ACTION_GALLERY"
+            android:targetPackage="com.aistudio.vidyohatek.kmqxrz"
+            android:targetClass="com.example.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="shortcut_duplicates"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_duplicates"
+        android:shortcutShortLabel="@string/shortcut_duplicates_short"
+        android:shortcutLongLabel="@string/shortcut_duplicates_long">
+        <intent
+            android:action="com.aistudio.vidyohatek.ACTION_DUPLICATES"
+            android:targetPackage="com.aistudio.vidyohatek.kmqxrz"
+            android:targetClass="com.example.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="shortcut_storage"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_storage"
+        android:shortcutShortLabel="@string/shortcut_storage_short"
+        android:shortcutLongLabel="@string/shortcut_storage_long">
+        <intent
+            android:action="com.aistudio.vidyohatek.ACTION_STORAGE"
+            android:targetPackage="com.aistudio.vidyohatek.kmqxrz"
+            android:targetClass="com.example.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="shortcut_codecs"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_codecs"
+        android:shortcutShortLabel="@string/shortcut_codecs_short"
+        android:shortcutLongLabel="@string/shortcut_codecs_long">
+        <intent
+            android:action="com.aistudio.vidyohatek.ACTION_CODECS"
+            android:targetPackage="com.aistudio.vidyohatek.kmqxrz"
+            android:targetClass="com.example.MainActivity" />
+    </shortcut>
+</shortcuts>
