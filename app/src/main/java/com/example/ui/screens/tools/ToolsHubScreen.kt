@@ -24,11 +24,16 @@ import androidx.compose.material.icons.rounded.Compress
 import androidx.compose.material.icons.rounded.Difference
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MedicalServices
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.MovieCreation
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Radar
+import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.ScreenShare
 import androidx.compose.material.icons.rounded.SdStorage
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.WifiTethering
@@ -55,6 +60,11 @@ fun ToolsHubScreen(
     onOpenAudioStudio: () -> Unit = {},
     onOpenAutoCreation: () -> Unit = {},
     onOpenCompressor: () -> Unit = {},
+    onOpenVideoDoctor: () -> Unit = {},
+    onOpenThumbnailStudio: () -> Unit = {},
+    onOpenTeleprompter: () -> Unit = {},
+    onOpenCaptureStudio: () -> Unit = {},
+    onOpenVault: () -> Unit = {},
     onOpenPlayer: () -> Unit,
     onOpenWifiShare: () -> Unit,
     onOpenDlnaCast: () -> Unit,
@@ -125,6 +135,85 @@ fun ToolsHubScreen(
                 accent = MaterialTheme.colorScheme.tertiary,
                 onClick = onOpenCompressor,
                 modifier = Modifier.testTag("tools_open_compressor")
+            )
+        }
+
+        item {
+            Spacer(modifier = Modifier.height(6.dp))
+            SectionHeader(
+                title = "طبيب الفيديو، المنصات، المصغرات والـ OCR (المرحلة 9)",
+                subtitle = "فحص SHA-256، الامتثال، مقارنة قبل/بعد، ضبط التزامن، مسح GPS، WebP وLive Wallpaper"
+            )
+        }
+
+        item {
+            ToolActionRowCard(
+                title = "طبيب الفيديو، الامتثال للمنصات والـ OCR",
+                description = "فاحص المواصفات وSHA-256، امتثال 5 منصات + Safe-Zone، حزمة النشر، Diff، تزامن الصوت ±2000ms، مسح GPS، Contact Sheet وPDF وHTML5.",
+                icon = Icons.Rounded.MedicalServices,
+                accent = MaterialTheme.colorScheme.primary,
+                onClick = onOpenVideoDoctor,
+                modifier = Modifier.testTag("tools_open_video_doctor")
+            )
+        }
+
+        item {
+            ToolActionRowCard(
+                title = "استوديو المصغرات 16:9، GIF، ملصقات WebP والخلفية الحية",
+                description = "مصغرات يوتيوب Split Screen وMockup مع ML Kit والـ Palette، تصدير GIF Floyd-Steinberg، ملصقات 512×512 WebP، وخلفية فيديو حية للنظام.",
+                icon = Icons.Rounded.Image,
+                accent = MaterialTheme.colorScheme.secondary,
+                onClick = onOpenThumbnailStudio,
+                modifier = Modifier.testTag("tools_open_thumbnail_studio")
+            )
+        }
+
+        item {
+            Spacer(modifier = Modifier.height(6.dp))
+            SectionHeader(
+                title = "أدوات التصوير والتسجيل والذكاء المحلي (المرحلة 10)",
+                subtitle = "مسجل الشاشة، ردة الفعل، الكلاكيت 1kHz، الملقن Pro وعزل الخلفية محلياً"
+            )
+        }
+
+        item {
+            ToolActionRowCard(
+                title = "كاميرا المُلَقّن الاحترافية (Teleprompter CameraX Pro)",
+                description = "نصوص ومشاهد Room مع الإملاء الصوتي بالعربي، المرآة، التمرير بالصوت وأزرار الصوت والتصفيق، أقفال AF/AE/AWB، الأفق، Zebra، Sobel Focus Peaking ودمج اللقطات.",
+                icon = Icons.Rounded.RecordVoiceOver,
+                accent = MaterialTheme.colorScheme.primary,
+                onClick = onOpenTeleprompter,
+                modifier = Modifier.testTag("tools_open_teleprompter")
+            )
+        }
+
+        item {
+            ToolActionRowCard(
+                title = "مسجل الشاشة، ردة الفعل، الكلاكيت وعزل الخلفية ML Kit",
+                description = "مسجل MediaProjection مع شريط تحكم عائم وصوت النظام، تصوير ردة الفعل ودمجها، لوح كلاكيت مع نقرة 1kHz، وعزل الخلفية محلياً بدون إنترنت.",
+                icon = Icons.Rounded.ScreenShare,
+                accent = MaterialTheme.colorScheme.tertiary,
+                onClick = onOpenCaptureStudio,
+                modifier = Modifier.testTag("tools_open_capture_studio")
+            )
+        }
+
+        item {
+            Spacer(modifier = Modifier.height(6.dp))
+            SectionHeader(
+                title = "الأمان، الحماية، والإدارة الشاملة (المرحلة 11)",
+                subtitle = "الخزنة المشفرة بالبصمة و.nomedia ومشاركة AES-256 ZIP"
+            )
+        }
+
+        item {
+            ToolActionRowCard(
+                title = "الخزنة الخاصة ومشاركة الفيديو المشفر (AES-256)",
+                description = "حماية بالبصمة أو PIN، تشفير AES-256-GCM معزول بـ .nomedia، استعادة للمعرض، ومشاركة ZIP محمي بكلمة مرور.",
+                icon = Icons.Rounded.Lock,
+                accent = MaterialTheme.colorScheme.primary,
+                onClick = onOpenVault,
+                modifier = Modifier.testTag("tools_open_vault")
             )
         }
 
@@ -265,7 +354,7 @@ fun ToolsHubScreen(
         item {
             Spacer(modifier = Modifier.height(6.dp))
             SectionHeader(
-                title = "وحدات المراحل القادمة (9 - 14)",
+                title = "وحدات المراحل القادمة (11 - 14)",
                 subtitle = "مسارات جاهزة في هيكل التنقل للمراحل التالية"
             )
         }

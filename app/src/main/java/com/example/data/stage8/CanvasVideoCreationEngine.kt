@@ -547,7 +547,7 @@ class CanvasVideoCreationEngine(
         }
     }
 
-    private suspend fun renderCanvasVideoToStorage(
+    internal suspend fun renderCanvasVideoToStorage(
         fileName: String,
         width: Int,
         height: Int,

@@ -12,4 +12,6 @@
     <string name="nav_gallery">المعرض</string>
     <string name="nav_tools">الأدوات</string>
     <string name="nav_settings">الإعدادات</string>
+    <string name="live_wallpaper_label">فيديوهاتك — خلفية فيديو حية</string>
+    <string name="live_wallpaper_description">تشغيل أي فيديو من اختيارك كخلفية حية صامتة عالية السلاسة للشاشة الرئيسية</string>
 </resources>

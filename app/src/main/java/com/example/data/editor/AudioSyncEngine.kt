@@ -94,10 +94,14 @@ object AudioSyncEngine {
             }
         }
 
-        return AudioSyncResult(
-            offsetMs = bestLag * binMs,
-            confidence = bestCorr.coerceIn(0f, 1f)
-        )
+        return if (bestCorr <= 1e-4f) {
+            AudioSyncResult(offsetMs = 0L, confidence = 0f)
+        } else {
+            AudioSyncResult(
+                offsetMs = bestLag * binMs,
+                confidence = bestCorr.coerceIn(0f, 1f)
+            )
+        }
     }
 
     private fun extractRmsEnvelope(

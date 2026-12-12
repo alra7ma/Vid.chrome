@@ -34,11 +34,16 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Difference
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MedicalServices
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.MovieCreation
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Radar
+import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.ScreenShare
 import androidx.compose.material.icons.rounded.SdStorage
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.VideoLibrary
@@ -113,6 +118,11 @@ fun StudioScreen(
     onOpenAudioStudio: () -> Unit = {},
     onOpenAutoCreation: () -> Unit = {},
     onOpenCompressor: () -> Unit = {},
+    onOpenVideoDoctor: () -> Unit = {},
+    onOpenThumbnailStudio: () -> Unit = {},
+    onOpenTeleprompter: () -> Unit = {},
+    onOpenCaptureStudio: () -> Unit = {},
+    onOpenVault: () -> Unit = {},
     onOpenRoadmapStage: (RoadmapStageInfo) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -260,6 +270,69 @@ fun StudioScreen(
                         .testTag("studio_tool_compressor")
                 )
             }
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                StudioQuickToolCard(
+                    title = "طبيب الفيديو والـ OCR",
+                    subtitle = "فحص، منصات، Diff، تزامن، PDF",
+                    icon = Icons.Rounded.MedicalServices,
+                    accent = MaterialTheme.colorScheme.primary,
+                    onClick = onOpenVideoDoctor,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("studio_tool_video_doctor")
+                )
+                StudioQuickToolCard(
+                    title = "المصغرات وWebP",
+                    subtitle = "16:9، ملصق 512×512 وخلفية حية",
+                    icon = Icons.Rounded.Image,
+                    accent = MaterialTheme.colorScheme.secondary,
+                    onClick = onOpenThumbnailStudio,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("studio_tool_thumbnail_studio")
+                )
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                StudioQuickToolCard(
+                    title = "كاميرا المُلَقّن Pro",
+                    subtitle = "نصوص عربية، مرآة، تصفيق، Sobel",
+                    icon = Icons.Rounded.RecordVoiceOver,
+                    accent = MaterialTheme.colorScheme.primary,
+                    onClick = onOpenTeleprompter,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("studio_tool_teleprompter")
+                )
+                StudioQuickToolCard(
+                    title = "التسجيل وعزل الخلفية",
+                    subtitle = "مسجل شاشة، ردة فعل، كلاكيت 1kHz",
+                    icon = Icons.Rounded.ScreenShare,
+                    accent = MaterialTheme.colorScheme.tertiary,
+                    onClick = onOpenCaptureStudio,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("studio_tool_capture_studio")
+                )
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            StudioQuickToolCard(
+                title = "الخزنة الخاصة ومشاركة ZIP مشفر (Stage 11)",
+                subtitle = "تشفير AES-256-GCM، بصمة، عزل .nomedia، ومشاركة بكلمة مرور",
+                icon = Icons.Rounded.Lock,
+                accent = MaterialTheme.colorScheme.primary,
+                onClick = onOpenVault,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("studio_tool_vault")
+            )
             Spacer(modifier = Modifier.height(14.dp))
             SectionHeader(
                 title = "المشغل، البث والأتمتة (المرحلة 2)",
@@ -590,12 +663,12 @@ fun StudioScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "التقدم الحالي: المرحلة 8 من 14",
+                            text = "التقدم الحالي: المرحلة 10 من 14",
                             style = MaterialTheme.typography.titleSmall
                         )
                         LtrContent {
                             Text(
-                                text = "8 / 14",
+                                text = "10 / 14",
                                 style = MonoMetricStyle.copy(fontWeight = FontWeight.Bold),
                                 color = MaterialTheme.colorScheme.primary
                             )
@@ -603,7 +676,7 @@ fun StudioScreen(
                     }
                     Spacer(modifier = Modifier.height(8.dp))
                     LinearProgressIndicator(
-                        progress = { 8f / 14f },
+                        progress = { 10f / 14f },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(8.dp)
@@ -726,7 +799,7 @@ private fun StudioHeroBanner(
                 ) {
                     AssistChip(
                         onClick = onOpenGallery,
-                        label = { Text("استوديو فيديوهاتك • المرحلة 8") }
+                        label = { Text("استوديو فيديوهاتك • المرحلة 10") }
                     )
                     IconButton(
                         onClick = onRefresh,

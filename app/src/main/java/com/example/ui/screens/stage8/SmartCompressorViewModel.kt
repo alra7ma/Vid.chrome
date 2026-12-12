@@ -18,6 +18,8 @@ import com.example.data.stage8.SmartCompressorEngine
 import com.example.data.stage8.VideoCompressionCodec
 import com.example.data.stage8.VideoProbeSummary
 import com.example.data.stage8.VideoSplitMode
+import com.example.data.stage11.ExportGuardLevel
+import com.example.data.stage11.ThermalAndBatteryGuard
 import com.example.data.tasks.TaskCategory
 import com.example.data.tasks.TaskCenterManager
 import com.example.worker.Stage8BatchScheduler
@@ -83,7 +85,8 @@ class SmartCompressorViewModel(
     private val compressorEngine: SmartCompressorEngine,
     private val losslessTools: LosslessVideoToolsEngine,
     private val batchScheduler: Stage8BatchScheduler,
-    private val taskCenterManager: TaskCenterManager
+    private val taskCenterManager: TaskCenterManager,
+    private val thermalGuard: ThermalAndBatteryGuard? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SmartCompressorUiState())
@@ -371,10 +374,21 @@ class SmartCompressorViewModel(
         block: suspend (saveFolderUri: String) -> Result<LosslessOperationOutput>
     ) {
         viewModelScope.launch {
+            val settings = studioRepository.settings.first()
+            val guard = thermalGuard?.evaluateExportSafety(
+                thermalSafeGuardEnabled = settings.thermalSafeGuardEnabled,
+                chargingOnlyMode = settings.heavyExportChargingOnly,
+                isHeavyTask = true
+            )
+            if (guard != null && !guard.allowed) {
+                _uiState.update { it.copy(statusMessage = guard.messageAr) }
+                return@launch
+            }
+            val warnNotice = if (guard?.level == ExportGuardLevel.WARNING) guard.messageAr else null
             val taskId = "comp_${System.currentTimeMillis()}"
-            _uiState.update { it.copy(isBusy = true, progressPercent = 4) }
+            _uiState.update { it.copy(isBusy = true, progressPercent = 4, statusMessage = warnNotice) }
             taskCenterManager.startTask(taskId, title, detail, TaskCategory.BATCH_COMPRESS, indeterminate = false)
-            val folder = studioRepository.settings.first().saveFolderUri
+            val folder = settings.saveFolderUri
             val result = block(folder)
             result.fold(
                 onSuccess = { out ->
@@ -410,7 +424,8 @@ class SmartCompressorViewModel(
         private val compressorEngine: SmartCompressorEngine,
         private val losslessTools: LosslessVideoToolsEngine,
         private val batchScheduler: Stage8BatchScheduler,
-        private val taskCenterManager: TaskCenterManager
+        private val taskCenterManager: TaskCenterManager,
+        private val thermalGuard: ThermalAndBatteryGuard? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -419,7 +434,8 @@ class SmartCompressorViewModel(
                 compressorEngine = compressorEngine,
                 losslessTools = losslessTools,
                 batchScheduler = batchScheduler,
-                taskCenterManager = taskCenterManager
+                taskCenterManager = taskCenterManager,
+                thermalGuard = thermalGuard
             ) as T
         }
     }

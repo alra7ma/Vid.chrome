@@ -17,7 +17,11 @@ enum class TaskCategory(val labelAr: String) {
     MEDIA_SCAN("فحص الوسائط"),
     AUDIO_STUDIO("استوديو الصوت"),
     AUTO_CREATION("صناعة تلقائية"),
-    BATCH_COMPRESS("ضغط وتغليف")
+    BATCH_COMPRESS("ضغط وتغليف"),
+    VIDEO_DOCTOR("طبيب الفيديو والمنصات"),
+    THUMBNAIL_OCR("المصغرات والـ OCR"),
+    CAPTURE_STUDIO("التصوير والتسجيل والملقن"),
+    SECURITY_VAULT("الخزنة والأمان")
 }
 
 data class ActiveTaskState(

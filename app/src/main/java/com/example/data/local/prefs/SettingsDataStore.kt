@@ -35,7 +35,22 @@ data class UserSettings(
     val dlEditorReadyMode: Boolean = true,
     val dlNamingTemplate: String = "{title}_{quality}",
     val dlOrganizeBySourceFolder: Boolean = true,
-    val dlScheduleDelayMinutes: Int = 0
+    val dlScheduleDelayMinutes: Int = 0,
+    // Stage 9: Video Live Wallpaper Service Settings
+    val liveWallpaperUri: String = "",
+    val liveWallpaperMuted: Boolean = true,
+    // Stage 11: Security, Guard, Overlay & Preferences
+    val appLanguageCode: String = "ar",
+    val useLtrTechnicalNumbers: Boolean = true,
+    val defaultExportCodec: String = "H264", // H264, HEVC
+    val defaultExportResolution: String = "1080p", // 720p, 1080p, 4K
+    val defaultExportFps: Int = 30,
+    val thermalSafeGuardEnabled: Boolean = true,
+    val heavyExportChargingOnly: Boolean = false,
+    val floatingToolboxEnabled: Boolean = false,
+    val vaultUseBiometric: Boolean = true,
+    val vaultPinSalt: String = "",
+    val vaultPinHash: String = ""
 )
 
 class SettingsDataStore(private val context: Context) {
@@ -61,6 +76,20 @@ class SettingsDataStore(private val context: Context) {
         val DL_NAMING_TEMPLATE = stringPreferencesKey("dl_naming_template")
         val DL_ORGANIZE_FOLDERS = booleanPreferencesKey("dl_organize_folders")
         val DL_SCHEDULE_DELAY_MIN = intPreferencesKey("dl_schedule_delay_min")
+        val LIVE_WALLPAPER_URI = stringPreferencesKey("live_wallpaper_uri")
+        val LIVE_WALLPAPER_MUTED = booleanPreferencesKey("live_wallpaper_muted")
+
+        val APP_LANGUAGE_CODE = stringPreferencesKey("app_language_code")
+        val USE_LTR_NUMBERS = booleanPreferencesKey("use_ltr_numbers")
+        val DEFAULT_EXPORT_CODEC = stringPreferencesKey("default_export_codec")
+        val DEFAULT_EXPORT_RES = stringPreferencesKey("default_export_res")
+        val DEFAULT_EXPORT_FPS = intPreferencesKey("default_export_fps")
+        val THERMAL_SAFE_GUARD = booleanPreferencesKey("thermal_safe_guard")
+        val CHARGING_ONLY_HEAVY = booleanPreferencesKey("charging_only_heavy")
+        val FLOATING_TOOLBOX_ENABLED = booleanPreferencesKey("floating_toolbox_enabled")
+        val VAULT_USE_BIOMETRIC = booleanPreferencesKey("vault_use_biometric")
+        val VAULT_PIN_SALT = stringPreferencesKey("vault_pin_salt")
+        val VAULT_PIN_HASH = stringPreferencesKey("vault_pin_hash")
     }
 
     val settingsFlow: Flow<UserSettings> = context.dataStore.data.map { prefs ->
@@ -85,7 +114,20 @@ class SettingsDataStore(private val context: Context) {
             dlEditorReadyMode = prefs[Keys.DL_EDITOR_READY] ?: true,
             dlNamingTemplate = prefs[Keys.DL_NAMING_TEMPLATE] ?: "{title}_{quality}",
             dlOrganizeBySourceFolder = prefs[Keys.DL_ORGANIZE_FOLDERS] ?: true,
-            dlScheduleDelayMinutes = prefs[Keys.DL_SCHEDULE_DELAY_MIN] ?: 0
+            dlScheduleDelayMinutes = prefs[Keys.DL_SCHEDULE_DELAY_MIN] ?: 0,
+            liveWallpaperUri = prefs[Keys.LIVE_WALLPAPER_URI] ?: "",
+            liveWallpaperMuted = prefs[Keys.LIVE_WALLPAPER_MUTED] ?: true,
+            appLanguageCode = prefs[Keys.APP_LANGUAGE_CODE] ?: "ar",
+            useLtrTechnicalNumbers = prefs[Keys.USE_LTR_NUMBERS] ?: true,
+            defaultExportCodec = prefs[Keys.DEFAULT_EXPORT_CODEC] ?: "H264",
+            defaultExportResolution = prefs[Keys.DEFAULT_EXPORT_RES] ?: "1080p",
+            defaultExportFps = prefs[Keys.DEFAULT_EXPORT_FPS] ?: 30,
+            thermalSafeGuardEnabled = prefs[Keys.THERMAL_SAFE_GUARD] ?: true,
+            heavyExportChargingOnly = prefs[Keys.CHARGING_ONLY_HEAVY] ?: false,
+            floatingToolboxEnabled = prefs[Keys.FLOATING_TOOLBOX_ENABLED] ?: false,
+            vaultUseBiometric = prefs[Keys.VAULT_USE_BIOMETRIC] ?: true,
+            vaultPinSalt = prefs[Keys.VAULT_PIN_SALT] ?: "",
+            vaultPinHash = prefs[Keys.VAULT_PIN_HASH] ?: ""
         )
     }
 
@@ -145,6 +187,51 @@ class SettingsDataStore(private val context: Context) {
             namingTemplate?.let { prefs[Keys.DL_NAMING_TEMPLATE] = it.ifBlank { "{title}_{quality}" } }
             organizeBySourceFolder?.let { prefs[Keys.DL_ORGANIZE_FOLDERS] = it }
             scheduleDelayMinutes?.let { prefs[Keys.DL_SCHEDULE_DELAY_MIN] = it.coerceAtLeast(0) }
+        }
+    }
+
+    suspend fun setLiveWallpaperConfig(uriString: String, muted: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.LIVE_WALLPAPER_URI] = uriString
+            prefs[Keys.LIVE_WALLPAPER_MUTED] = muted
+        }
+    }
+
+    suspend fun updateStage11Preferences(
+        appLanguageCode: String? = null,
+        useLtrTechnicalNumbers: Boolean? = null,
+        defaultExportCodec: String? = null,
+        defaultExportResolution: String? = null,
+        defaultExportFps: Int? = null,
+        thermalSafeGuardEnabled: Boolean? = null,
+        heavyExportChargingOnly: Boolean? = null,
+        floatingToolboxEnabled: Boolean? = null,
+        vaultUseBiometric: Boolean? = null
+    ) {
+        context.dataStore.edit { prefs ->
+            appLanguageCode?.let { prefs[Keys.APP_LANGUAGE_CODE] = it }
+            useLtrTechnicalNumbers?.let { prefs[Keys.USE_LTR_NUMBERS] = it }
+            defaultExportCodec?.let { prefs[Keys.DEFAULT_EXPORT_CODEC] = it }
+            defaultExportResolution?.let { prefs[Keys.DEFAULT_EXPORT_RES] = it }
+            defaultExportFps?.let { prefs[Keys.DEFAULT_EXPORT_FPS] = it.coerceIn(24, 60) }
+            thermalSafeGuardEnabled?.let { prefs[Keys.THERMAL_SAFE_GUARD] = it }
+            heavyExportChargingOnly?.let { prefs[Keys.CHARGING_ONLY_HEAVY] = it }
+            floatingToolboxEnabled?.let { prefs[Keys.FLOATING_TOOLBOX_ENABLED] = it }
+            vaultUseBiometric?.let { prefs[Keys.VAULT_USE_BIOMETRIC] = it }
+        }
+    }
+
+    suspend fun setVaultPinCredential(salt: String, hash: String) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.VAULT_PIN_SALT] = salt
+            prefs[Keys.VAULT_PIN_HASH] = hash
+        }
+    }
+
+    suspend fun clearVaultPinCredential() {
+        context.dataStore.edit { prefs ->
+            prefs.remove(Keys.VAULT_PIN_SALT)
+            prefs.remove(Keys.VAULT_PIN_HASH)
         }
     }
 }

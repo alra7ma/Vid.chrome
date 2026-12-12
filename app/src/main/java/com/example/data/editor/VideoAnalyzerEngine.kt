@@ -149,33 +149,9 @@ class VideoAnalyzerEngine(private val context: Context) {
             runCatching { retriever.release() }
         }
 
-        if (bitmaps.isEmpty()) return@withContext NormalizedCropRect()
-
-        var topBlackRows = 0
-        var bottomBlackRows = 0
-        var leftBlackCols = 0
-        var rightBlackCols = 0
-
-        for (y in 0 until 24) {
-            if (bitmaps.all { rowAverageLuma(it, y) < 18 }) topBlackRows++ else break
-        }
-        for (y in 63 downTo 40) {
-            if (bitmaps.all { rowAverageLuma(it, y) < 18 }) bottomBlackRows++ else break
-        }
-        for (x in 0 until 24) {
-            if (bitmaps.all { colAverageLuma(it, x) < 18 }) leftBlackCols++ else break
-        }
-        for (x in 63 downTo 40) {
-            if (bitmaps.all { colAverageLuma(it, x) < 18 }) rightBlackCols++ else break
-        }
-
+        val cropRect = detectBlackBarRectFromFrames(bitmaps)
         bitmaps.forEach { it.recycle() }
-
-        val left = (leftBlackCols / 64f).coerceIn(0f, 0.35f)
-        val top = (topBlackRows / 64f).coerceIn(0f, 0.35f)
-        val right = (1f - rightBlackCols / 64f).coerceIn(left + 0.3f, 1f)
-        val bottom = (1f - bottomBlackRows / 64f).coerceIn(top + 0.3f, 1f)
-        NormalizedCropRect(left, top, right, bottom)
+        cropRect
     }
 
     /**
@@ -239,25 +215,66 @@ class VideoAnalyzerEngine(private val context: Context) {
         }
     }
 
-    private fun rowAverageLuma(bmp: Bitmap, y: Int): Int {
-        var sum = 0
-        for (x in 0 until bmp.width) {
-            val px = bmp.getPixel(x, y)
-            sum += (Color.red(px) * 30 + Color.green(px) * 59 + Color.blue(px) * 11) / 100
-        }
-        return sum / bmp.width
-    }
-
-    private fun colAverageLuma(bmp: Bitmap, x: Int): Int {
-        var sum = 0
-        for (y in 0 until bmp.height) {
-            val px = bmp.getPixel(x, y)
-            sum += (Color.red(px) * 30 + Color.green(px) * 59 + Color.blue(px) * 11) / 100
-        }
-        return sum / bmp.height
-    }
-
     companion object {
+        fun detectBlackBarRectFromFrames(bitmaps: List<Bitmap>): NormalizedCropRect {
+            if (bitmaps.isEmpty()) return NormalizedCropRect()
+            val normalized = mutableListOf<Bitmap>()
+            val createdCopies = mutableListOf<Bitmap>()
+            try {
+                for (bmp in bitmaps) {
+                    if (bmp.width == 64 && bmp.height == 64) {
+                        normalized += bmp
+                    } else {
+                        val scaled = Bitmap.createScaledBitmap(bmp, 64, 64, true)
+                        normalized += scaled
+                        if (scaled !== bmp) createdCopies += scaled
+                    }
+                }
+                var topBlackRows = 0
+                var bottomBlackRows = 0
+                var leftBlackCols = 0
+                var rightBlackCols = 0
+
+                for (y in 0 until 24) {
+                    if (normalized.all { rowAverageLuma(it, y) < 18 }) topBlackRows++ else break
+                }
+                for (y in 63 downTo 40) {
+                    if (normalized.all { rowAverageLuma(it, y) < 18 }) bottomBlackRows++ else break
+                }
+                for (x in 0 until 24) {
+                    if (normalized.all { colAverageLuma(it, x) < 18 }) leftBlackCols++ else break
+                }
+                for (x in 63 downTo 40) {
+                    if (normalized.all { colAverageLuma(it, x) < 18 }) rightBlackCols++ else break
+                }
+
+                val left = (leftBlackCols / 64f).coerceIn(0f, 0.35f)
+                val top = (topBlackRows / 64f).coerceIn(0f, 0.35f)
+                val right = (1f - rightBlackCols / 64f).coerceIn(left + 0.3f, 1f)
+                val bottom = (1f - bottomBlackRows / 64f).coerceIn(top + 0.3f, 1f)
+                return NormalizedCropRect(left, top, right, bottom)
+            } finally {
+                createdCopies.forEach { it.recycle() }
+            }
+        }
+
+        private fun rowAverageLuma(bmp: Bitmap, y: Int): Int {
+            var sum = 0
+            for (x in 0 until bmp.width) {
+                val px = bmp.getPixel(x, y)
+                sum += (Color.red(px) * 30 + Color.green(px) * 59 + Color.blue(px) * 11) / 100
+            }
+            return sum / bmp.width
+        }
+
+        private fun colAverageLuma(bmp: Bitmap, x: Int): Int {
+            var sum = 0
+            for (y in 0 until bmp.height) {
+                val px = bmp.getPixel(x, y)
+                sum += (Color.red(px) * 30 + Color.green(px) * 59 + Color.blue(px) * 11) / 100
+            }
+            return sum / bmp.height
+        }
         fun analyzeLumaSequence(
             samples: List<Pair<Long, IntArray>>,
             totalDurationMs: Long

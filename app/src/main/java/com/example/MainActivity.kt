@@ -12,10 +12,10 @@ import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
 import android.util.Rational
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.annotation.RequiresApi
+import androidx.fragment.app.FragmentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -92,6 +92,19 @@ import com.example.ui.screens.stage8.AutoCreationScreen
 import com.example.ui.screens.stage8.AutoCreationViewModel
 import com.example.ui.screens.stage8.SmartCompressorScreen
 import com.example.ui.screens.stage8.SmartCompressorViewModel
+import com.example.ui.screens.stage9.ThumbnailGifWallpaperScreen
+import com.example.ui.screens.stage9.ThumbnailGifWallpaperViewModel
+import com.example.ui.screens.stage9.VideoDoctorScreen
+import com.example.ui.screens.stage9.VideoDoctorViewModel
+import com.example.data.stage11.ThermalAndBatteryGuard
+import com.example.service.FloatingToolboxService
+import com.example.ui.screens.stage10.CaptureStudioScreen
+import com.example.ui.screens.stage10.CaptureStudioViewModel
+import com.example.ui.screens.stage10.GlobalScreenRecordFloatingHud
+import com.example.ui.screens.stage10.TeleprompterCameraScreen
+import com.example.ui.screens.stage10.TeleprompterViewModel
+import com.example.ui.screens.stage11.PrivateVaultScreen
+import com.example.ui.screens.stage11.PrivateVaultViewModel
 import com.example.ui.screens.storage.LargeFilesScreen
 import com.example.ui.screens.storage.StorageDashboardScreen
 import com.example.ui.screens.storage.StorageViewModel
@@ -107,11 +120,13 @@ import com.example.ui.theme.VidyohatekTheme
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
 
     private val pendingShortcutRoute = mutableStateOf<AppRoute?>(null)
     private val isInPipMode = mutableStateOf(false)
     private val isPlayerRouteActive = mutableStateOf(false)
+    private val isTeleprompterActive = mutableStateOf(false)
+    private var teleprompterVolumeScrollHandler: ((Float) -> Unit)? = null
 
     private lateinit var appContainer: AppContainer
 
@@ -171,11 +186,29 @@ class MainActivity : ComponentActivity() {
                     shortcutRoute = pendingShortcutRoute.value,
                     isInPictureInPicture = isInPipMode.value,
                     onPlayerRouteChanged = { active -> isPlayerRouteActive.value = active },
+                    onTeleprompterRouteChanged = { active -> isTeleprompterActive.value = active },
+                    onRegisterVolumeScroll = { handler -> teleprompterVolumeScrollHandler = handler },
                     onEnterPip = { enterPlayerPictureInPicture() },
                     onShortcutConsumed = { pendingShortcutRoute.value = null }
                 )
             }
         }
+    }
+
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (isTeleprompterActive.value && event.action == android.view.KeyEvent.ACTION_DOWN) {
+            when (event.keyCode) {
+                android.view.KeyEvent.KEYCODE_VOLUME_DOWN -> {
+                    teleprompterVolumeScrollHandler?.invoke(160f)
+                    return true
+                }
+                android.view.KeyEvent.KEYCODE_VOLUME_UP -> {
+                    teleprompterVolumeScrollHandler?.invoke(-160f)
+                    return true
+                }
+            }
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     override fun onUserLeaveHint() {
@@ -279,6 +312,12 @@ class MainActivity : ComponentActivity() {
             ACTION_SHORTCUT_DUPLICATES -> AppRoute.DuplicateFinder
             ACTION_SHORTCUT_STORAGE -> AppRoute.StorageDashboard
             ACTION_SHORTCUT_CODECS -> AppRoute.CodecInspector
+            FloatingToolboxService.ACTION_OPEN_SCREEN_RECORDER -> AppRoute.CaptureStudio(initialTab = 0)
+            FloatingToolboxService.ACTION_OPEN_TELEPROMPTER -> AppRoute.Teleprompter
+            FloatingToolboxService.ACTION_DOWNLOAD_CLIPBOARD -> {
+                val clipUrl = intent.getStringExtra(FloatingToolboxService.EXTRA_CLIPBOARD_URL).orEmpty()
+                AppRoute.Downloader(initialUrl = clipUrl)
+            }
             else -> null
         }
     }
@@ -311,6 +350,8 @@ private fun VidyohatekAppRoot(
     shortcutRoute: AppRoute?,
     isInPictureInPicture: Boolean,
     onPlayerRouteChanged: (Boolean) -> Unit,
+    onTeleprompterRouteChanged: (Boolean) -> Unit,
+    onRegisterVolumeScroll: (((Float) -> Unit)?) -> Unit,
     onEnterPip: () -> Unit,
     onShortcutConsumed: () -> Unit
 ) {
@@ -321,8 +362,13 @@ private fun VidyohatekAppRoot(
     val scope = rememberCoroutineScope()
 
     val isOnPlayer = currentDestination?.hasRoute<AppRoute.VideoPlayer>() == true
+    val isOnTeleprompter = currentDestination?.hasRoute<AppRoute.Teleprompter>() == true
     LaunchedEffect(isOnPlayer) {
         onPlayerRouteChanged(isOnPlayer)
+    }
+    LaunchedEffect(isOnTeleprompter) {
+        onTeleprompterRouteChanged(isOnTeleprompter)
+        if (!isOnTeleprompter) onRegisterVolumeScroll(null)
     }
 
     LaunchedEffect(shortcutRoute) {
@@ -490,6 +536,21 @@ private fun VidyohatekAppRoot(
                                 onOpenCompressor = {
                                     navController.navigate(AppRoute.Compressor())
                                 },
+                                onOpenVideoDoctor = {
+                                    navController.navigate(AppRoute.VideoDoctor())
+                                },
+                                onOpenThumbnailStudio = {
+                                    navController.navigate(AppRoute.ThumbnailStudio())
+                                },
+                                onOpenTeleprompter = {
+                                    navController.navigate(AppRoute.Teleprompter)
+                                },
+                                onOpenCaptureStudio = {
+                                    navController.navigate(AppRoute.CaptureStudio())
+                                },
+                                onOpenVault = {
+                                    navController.navigate(AppRoute.Vault)
+                                },
                                 onOpenRoadmapStage = { stage ->
                                     navController.navigate(
                                         AppRoute.UpcomingStage(stage.stageNumber, stage.title, stage.summary)
@@ -524,6 +585,11 @@ private fun VidyohatekAppRoot(
                                 onOpenAudioStudio = { navController.navigate(AppRoute.AudioStudio()) },
                                 onOpenAutoCreation = { navController.navigate(AppRoute.AutoCreationStudio()) },
                                 onOpenCompressor = { navController.navigate(AppRoute.Compressor()) },
+                                onOpenVideoDoctor = { navController.navigate(AppRoute.VideoDoctor()) },
+                                onOpenThumbnailStudio = { navController.navigate(AppRoute.ThumbnailStudio()) },
+                                onOpenTeleprompter = { navController.navigate(AppRoute.Teleprompter) },
+                                onOpenCaptureStudio = { navController.navigate(AppRoute.CaptureStudio()) },
+                                onOpenVault = { navController.navigate(AppRoute.Vault) },
                                 onOpenPlayer = { openFirstAvailableVideoInPlayer() },
                                 onOpenWifiShare = { navController.navigate(AppRoute.WifiShare) },
                                 onOpenDlnaCast = { navController.navigate(AppRoute.DlnaCast()) },
@@ -545,13 +611,18 @@ private fun VidyohatekAppRoot(
                         composable<AppRoute.Settings> {
                             val vm: SettingsViewModel = viewModel(
                                 factory = SettingsViewModel.Factory(
-                                    container.studioRepository,
-                                    container.mediaRepository
+                                    context = applicationContextSafe(container),
+                                    studioRepository = container.studioRepository,
+                                    mediaRepository = container.mediaRepository,
+                                    thermalGuard = container.thermalAndBatteryGuard,
+                                    cleanerAndBackupEngine = container.smartCleanerAndBackupEngine,
+                                    taskCenterManager = container.taskCenterManager
                                 )
                             )
                             SettingsScreen(
                                 viewModel = vm,
-                                snackbarHostState = snackbarHostState
+                                snackbarHostState = snackbarHostState,
+                                onOpenVault = { navController.navigate(AppRoute.Vault) }
                             )
                         }
 
@@ -736,7 +807,8 @@ private fun VidyohatekAppRoot(
                                     personalTemplateDao = container.database.personalTemplateDao(),
                                     analyzerEngine = container.videoAnalyzerEngine,
                                     editorEngine = container.media3VideoEditorEngine,
-                                    taskCenterManager = container.taskCenterManager
+                                    taskCenterManager = container.taskCenterManager,
+                                    thermalGuard = container.thermalAndBatteryGuard
                                 )
                             )
                             EditorStudioScreen(
@@ -795,13 +867,123 @@ private fun VidyohatekAppRoot(
                                     compressorEngine = container.smartCompressorEngine,
                                     losslessTools = container.losslessVideoToolsEngine,
                                     batchScheduler = container.stage8BatchScheduler,
-                                    taskCenterManager = container.taskCenterManager
+                                    taskCenterManager = container.taskCenterManager,
+                                    thermalGuard = container.thermalAndBatteryGuard
                                 )
                             )
                             SmartCompressorScreen(
                                 viewModel = vm,
                                 initialVideoUri = args.initialVideoUri,
                                 onPlayOutputVideo = { uriStr, titleStr ->
+                                    navController.navigate(AppRoute.VideoPlayer(uriStr, titleStr))
+                                },
+                                onBack = { navController.popBackStack() }
+                            )
+                        }
+
+                        composable<AppRoute.VideoDoctor> { entry ->
+                            val args = entry.toRoute<AppRoute.VideoDoctor>()
+                            val vm: VideoDoctorViewModel = viewModel(
+                                factory = VideoDoctorViewModel.Factory(
+                                    context = applicationContextSafe(container),
+                                    studioRepository = container.studioRepository,
+                                    doctorEngine = container.videoDoctorAndComplianceEngine,
+                                    diffOcrEngine = container.visualDiffAndOcrEngine,
+                                    taskCenterManager = container.taskCenterManager
+                                )
+                            )
+                            VideoDoctorScreen(
+                                viewModel = vm,
+                                initialVideoUri = args.initialVideoUri,
+                                onPlayOutputVideo = { uriStr, titleStr ->
+                                    navController.navigate(AppRoute.VideoPlayer(uriStr, titleStr))
+                                },
+                                onBack = { navController.popBackStack() }
+                            )
+                        }
+
+                        composable<AppRoute.ThumbnailStudio> { entry ->
+                            val args = entry.toRoute<AppRoute.ThumbnailStudio>()
+                            val vm: ThumbnailGifWallpaperViewModel = viewModel(
+                                factory = ThumbnailGifWallpaperViewModel.Factory(
+                                    context = applicationContextSafe(container),
+                                    settingsDataStore = container.settingsDataStore,
+                                    frameColorEngine = container.frameColorEngine,
+                                    diffOcrEngine = container.visualDiffAndOcrEngine,
+                                    gifWebpThumbEngine = container.gifWebpAndThumbnailEngine,
+                                    taskCenterManager = container.taskCenterManager
+                                )
+                            )
+                            ThumbnailGifWallpaperScreen(
+                                viewModel = vm,
+                                initialVideoUri = args.initialVideoUri,
+                                onBack = { navController.popBackStack() }
+                            )
+                        }
+
+                        composable<AppRoute.Teleprompter> {
+                            val vm: TeleprompterViewModel = viewModel(
+                                factory = TeleprompterViewModel.Factory(
+                                    context = applicationContextSafe(container),
+                                    studioRepository = container.studioRepository,
+                                    reactionMultiTakeEngine = container.reactionAndMultiTakeEngine,
+                                    taskCenterManager = container.taskCenterManager
+                                )
+                            )
+                            LaunchedEffect(vm) {
+                                onRegisterVolumeScroll { delta -> vm.onVolumeKeyScroll(delta) }
+                            }
+                            TeleprompterCameraScreen(
+                                viewModel = vm,
+                                onOpenEditor = { uriStr ->
+                                    navController.navigate(AppRoute.EditorStudio(initialVideoUri = uriStr))
+                                },
+                                onPlayVideo = { uriStr, titleStr ->
+                                    navController.navigate(AppRoute.VideoPlayer(uriStr, titleStr))
+                                },
+                                onBack = { navController.popBackStack() }
+                            )
+                        }
+
+                        composable<AppRoute.CaptureStudio> { entry ->
+                            val args = entry.toRoute<AppRoute.CaptureStudio>()
+                            val vm: CaptureStudioViewModel = viewModel(
+                                factory = CaptureStudioViewModel.Factory(
+                                    context = applicationContextSafe(container),
+                                    studioRepository = container.studioRepository,
+                                    selfieSegmentationEngine = container.selfieSegmentationEngine,
+                                    reactionMultiTakeEngine = container.reactionAndMultiTakeEngine,
+                                    taskCenterManager = container.taskCenterManager
+                                )
+                            )
+                            CaptureStudioScreen(
+                                viewModel = vm,
+                                initialTab = args.initialTab,
+                                onOpenEditor = { uriStr ->
+                                    navController.navigate(AppRoute.EditorStudio(initialVideoUri = uriStr))
+                                },
+                                onPlayVideo = { uriStr, titleStr ->
+                                    navController.navigate(AppRoute.VideoPlayer(uriStr, titleStr))
+                                },
+                                onOpenTeleprompter = {
+                                    navController.navigate(AppRoute.Teleprompter)
+                                },
+                                onBack = { navController.popBackStack() }
+                            )
+                        }
+
+                        composable<AppRoute.Vault> {
+                            val vm: PrivateVaultViewModel = viewModel(
+                                factory = PrivateVaultViewModel.Factory(
+                                    studioRepository = container.studioRepository,
+                                    vaultEngine = container.privateVaultEngine,
+                                    aesZipEngine = container.aesZipShareEngine,
+                                    taskCenterManager = container.taskCenterManager
+                                )
+                            )
+                            PrivateVaultScreen(
+                                viewModel = vm,
+                                onPlayDecryptedVideo = { uriStr, titleStr ->
                                     navController.navigate(AppRoute.VideoPlayer(uriStr, titleStr))
                                 },
                                 onBack = { navController.popBackStack() }
@@ -821,6 +1003,7 @@ private fun VidyohatekAppRoot(
                 }
             }
         }
+        GlobalScreenRecordFloatingHud()
     }
 }
 

@@ -12,6 +12,9 @@ interface ProjectDraftDao {
     @Query("SELECT * FROM project_drafts ORDER BY updatedAt DESC")
     fun observeAll(): Flow<List<ProjectDraftEntity>>
 
+    @Query("SELECT * FROM project_drafts ORDER BY updatedAt DESC")
+    suspend fun getAllOnce(): List<ProjectDraftEntity>
+
     @Query("SELECT * FROM project_drafts WHERE id = :id LIMIT 1")
     suspend fun getById(id: Long): ProjectDraftEntity?
 
@@ -30,6 +33,9 @@ interface PersonalTemplateDao {
     @Query("SELECT * FROM personal_templates ORDER BY createdAt DESC")
     fun observeAll(): Flow<List<PersonalTemplateEntity>>
 
+    @Query("SELECT * FROM personal_templates ORDER BY createdAt DESC")
+    suspend fun getAllOnce(): List<PersonalTemplateEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(item: PersonalTemplateEntity): Long
 
@@ -41,6 +47,9 @@ interface PersonalTemplateDao {
 interface AutomationRecipeDao {
     @Query("SELECT * FROM automation_recipes ORDER BY id DESC")
     fun observeAll(): Flow<List<AutomationRecipeEntity>>
+
+    @Query("SELECT * FROM automation_recipes ORDER BY id DESC")
+    suspend fun getAllOnce(): List<AutomationRecipeEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(item: AutomationRecipeEntity): Long
@@ -131,14 +140,35 @@ interface PrompterDao {
     @Query("SELECT * FROM prompter_scripts ORDER BY updatedAt DESC")
     fun observeScripts(): Flow<List<PrompterScriptEntity>>
 
+    @Query("SELECT * FROM prompter_scripts ORDER BY updatedAt DESC")
+    suspend fun getScriptsOnce(): List<PrompterScriptEntity>
+
+    @Query("SELECT * FROM prompter_scripts WHERE id = :id LIMIT 1")
+    suspend fun getScriptById(id: Long): PrompterScriptEntity?
+
     @Query("SELECT * FROM prompter_scenes WHERE scriptId = :scriptId ORDER BY orderIndex ASC")
     fun observeScenes(scriptId: Long): Flow<List<PrompterSceneEntity>>
+
+    @Query("SELECT * FROM prompter_scenes WHERE scriptId = :scriptId ORDER BY orderIndex ASC")
+    suspend fun getScenesOnce(scriptId: Long): List<PrompterSceneEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertScript(script: PrompterScriptEntity): Long
 
+    @androidx.room.Update
+    suspend fun updateScript(script: PrompterScriptEntity)
+
+    @Query("DELETE FROM prompter_scripts WHERE id = :id")
+    suspend fun deleteScriptById(id: Long)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertScene(scene: PrompterSceneEntity): Long
+
+    @androidx.room.Update
+    suspend fun updateScene(scene: PrompterSceneEntity)
+
+    @Query("DELETE FROM prompter_scenes WHERE id = :id")
+    suspend fun deleteSceneById(id: Long)
 }
 
 @Dao
@@ -148,6 +178,9 @@ interface VideoBookmarkDao {
 
     @Query("SELECT * FROM video_bookmarks WHERE videoUri = :uri ORDER BY positionMs ASC")
     fun observeForVideo(uri: String): Flow<List<VideoBookmarkEntity>>
+
+    @Query("SELECT * FROM video_bookmarks ORDER BY createdAt DESC")
+    suspend fun getAllOnce(): List<VideoBookmarkEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(bookmark: VideoBookmarkEntity): Long
@@ -163,6 +196,9 @@ interface VideoTagDao {
 
     @Query("SELECT * FROM video_tags WHERE videoUri = :uri")
     fun observeForVideo(uri: String): Flow<List<VideoTagEntity>>
+
+    @Query("SELECT * FROM video_tags ORDER BY createdAt DESC")
+    suspend fun getAllOnce(): List<VideoTagEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(tag: VideoTagEntity): Long
@@ -190,6 +226,9 @@ interface VaultItemDao {
 interface TaskLogDao {
     @Query("SELECT * FROM task_logs ORDER BY createdAt DESC LIMIT 100")
     fun observeRecent(): Flow<List<TaskLogEntity>>
+
+    @Query("SELECT * FROM task_logs ORDER BY createdAt DESC LIMIT 100")
+    suspend fun getRecentOnce(): List<TaskLogEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(log: TaskLogEntity): Long

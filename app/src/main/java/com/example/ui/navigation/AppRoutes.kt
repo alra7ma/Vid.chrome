@@ -34,9 +34,16 @@ sealed interface AppRoute {
     @Serializable data class AutoCreationStudio(val initialTab: Int = 0) : AppRoute
     @Serializable data class Compressor(val initialVideoUri: String = "") : AppRoute
 
-    // Upcoming Stages (9-14) Typed Route Skeleton
-    @Serializable data object Playlists : AppRoute
+    // Stage 9 Active Screens
+    @Serializable data class VideoDoctor(val initialVideoUri: String = "") : AppRoute
+    @Serializable data class ThumbnailStudio(val initialVideoUri: String = "", val initialTab: Int = 0) : AppRoute
+
+    // Stage 10 Active Screens
     @Serializable data object Teleprompter : AppRoute
+    @Serializable data class CaptureStudio(val initialTab: Int = 0) : AppRoute
+
+    // Upcoming Stages (11-14) Typed Route Skeleton
+    @Serializable data object Playlists : AppRoute
     @Serializable data object Vault : AppRoute
     @Serializable data object Automation : AppRoute
     @Serializable data object Templates : AppRoute
@@ -63,10 +70,10 @@ val VidyohatekRoadmapStages = listOf(
     RoadmapStageInfo(6, "الذكاء البصري المحلي، الطبقات، المزامنة، والترجمة", "ML Kit لحجب الوجوه وتتبع الأجسام، التأطير الذكي 9:16، الفيديو داخل النص، قوالب البداية/QR/الفصول، المزامنة الصوتية، ومحرر الترجمة SRT/كاريوكي", isCompleted = true),
     RoadmapStageInfo(7, "هندسة الصوت الكاملة والإنتاج الإبداعي", "MP3/M4A/WAV/OGG/FLAC، ID3/غلاف، نغمة رنين 30ث، طيف FFT 32، عزل ضوضاء طيفي، IIR 50/60Hz، De-Esser، WSOLA، K-Weighted LUFS، مسجل حي، دبلجة فيديو، TTS عربي وAudiogram Pro", isCompleted = true),
     RoadmapStageInfo(8, "صناعة المحتوى الآلية، الضغط الذكي، والتغليف السريع", "شرائح وإيقاع BPM، كولاج 2-6، ملخص مجلد، Time-Lapse وStop-Motion، نص لريلز بـTTS، برومو، عدادات، ضغط H.264/HEVC بحجم مستهدف، تعدد المقاسات، ختم جماعي، مقسم 6 أوضاع، Lossless MediaMuxer وMP4 Fast-Start", isCompleted = true),
-    RoadmapStageInfo(9, "المُلقّن الاحترافي (Teleprompter)", "كتابة السكريبتات والمشاهد مع تمرير تلقائي ووضع المرآة"),
-    RoadmapStageInfo(10, "القوالب الشخصية والمشاريع المتقدمة", "حفظ الإعدادات المتكررة وإدارة مسودات المونتاج المتقدمة"),
-    RoadmapStageInfo(11, "خزنة الفيديو المشفرة", "عزل وحماية المقاطع الخاصة داخل خزنة مقفلة بالبصمة"),
-    RoadmapStageInfo(12, "الأتمتة الذكية ومراقبة المجلدات", "تشغيل وصفات ضغط أو فرز تلقائي للمقاطع الجديدة"),
-    RoadmapStageInfo(13, "تحويل GIF المتقدم وأدوات المطورين والنسخ الاحتياطي", "توليد GIF/WebP عالية الجودة وتكامل الحزم الاحتياطية"),
+    RoadmapStageInfo(9, "طبيب الفيديو، الامتثال للمنصات، المصغرات، والـ OCR", "فاحص المواصفات وSHA-256، مدقق 5 منصات+Safe-Zone، حزمة النشر، مقارنة Diff، ضبط تزامن الصوت، مسح GPS، ML Kit OCR، Contact/Sprite/PDF/HTML5، GIF Floyd-Steinberg وملصقات WebP 512×512، مصغرات 16:9 وخلفية الفيديو الحية", isCompleted = true),
+    RoadmapStageInfo(10, "أدوات التصوير والتسجيل والذكاء المحلي", "مسجل الشاشة MediaProjection+HUD، ردة الفعل، الكلاكيت 1kHz، كاميرا الملقن CameraX Pro بالإملاء والمرآة واللقطات المتعددة والتصفيق والأفق والهيستوجرام وSobel Focus Peaking، وعزل الخلفية محلياً ML Kit Selfie Segmentation", isCompleted = true),
+    RoadmapStageInfo(11, "الأمان، الحماية، والإدارة الشاملة", "الخزنة الخاصة بالبصمة وAES-256-GCM و.nomedia، مشاركة ZIP مشفر، الأدوات العائمة، الحماية الحرارية والبطارية، المنظف الذكي، وسجل التشخيص والنسخ الاحتياطي الشامل", isCompleted = true),
+    RoadmapStageInfo(12, "الاختبارات الآلية الشاملة (Unit Tests)", "اختبارات وحدات حقيقية لمحركات الفيديو والألوان والملفات وM3U8/LUT والصوت والـ DSP والـ LUFS", isCompleted = true),
+    RoadmapStageInfo(13, "أدوات المطورين المتقدمة والنسخ الاحتياطي", "تصدير واستيراد الحزم الاحتياطية وسجلات الأداء الشاملة"),
     RoadmapStageInfo(14, "الصقل النهائي واختبارات الأداء والإطلاق", "مراجعة الأداء الشاملة، الاستقرار، وإطلاق النسخة النهائية")
 )

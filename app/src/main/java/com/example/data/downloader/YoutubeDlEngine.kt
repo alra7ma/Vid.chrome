@@ -844,21 +844,7 @@ class YoutubeDlEngine(
         isAudioOnly = false
     )
 
-    private fun parseChapters(json: JSONObject): List<VideoChapterItem> {
-        val arr = json.optJSONArray("chapters") ?: return emptyList()
-        return (0 until arr.length()).mapNotNull { i ->
-            val obj = arr.optJSONObject(i) ?: return@mapNotNull null
-            val start = obj.optDouble("start_time", 0.0)
-            val end = obj.optDouble("end_time", 0.0)
-            if (end <= start) return@mapNotNull null
-            VideoChapterItem(
-                index = i + 1,
-                title = obj.optString("title").ifBlank { "فصل ${i + 1}" },
-                startSec = start,
-                endSec = end
-            )
-        }
-    }
+    private fun parseChapters(json: JSONObject): List<VideoChapterItem> = parseChaptersFromJson(json)
 
     private fun parseSubtitles(json: JSONObject): List<SubtitleTrackOption> {
         val tracks = mutableListOf<SubtitleTrackOption>()
@@ -1021,6 +1007,22 @@ class YoutubeDlEngine(
             return raw.replace(Regex("""[\\/:*?"<>|\r\n]+"""), "_")
                 .replace(Regex("""\s{2,}"""), " ")
                 .trim()
+        }
+
+        fun parseChaptersFromJson(json: JSONObject): List<VideoChapterItem> {
+            val arr = json.optJSONArray("chapters") ?: return emptyList()
+            return (0 until arr.length()).mapNotNull { i ->
+                val obj = arr.optJSONObject(i) ?: return@mapNotNull null
+                val start = obj.optDouble("start_time", 0.0)
+                val end = obj.optDouble("end_time", 0.0)
+                if (end <= start) return@mapNotNull null
+                VideoChapterItem(
+                    index = i + 1,
+                    title = obj.optString("title").ifBlank { "فصل ${i + 1}" },
+                    startSec = start,
+                    endSec = end
+                )
+            }
         }
     }
 }

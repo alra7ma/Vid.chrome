@@ -347,7 +347,7 @@ class AudioCodecAndTagEngine(private val context: Context) {
         }.getOrDefault(false)
     }
 
-    private fun encodeAacM4aNative(
+    internal fun encodeAacM4aNative(
         buffer: PcmAudioBuffer,
         outputFile: File,
         bitrateBps: Int

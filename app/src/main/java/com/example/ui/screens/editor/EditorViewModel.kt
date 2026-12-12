@@ -72,6 +72,8 @@ import com.example.data.local.db.ProjectDraftDao
 import com.example.data.local.db.ProjectDraftEntity
 import com.example.data.repository.MediaRepository
 import com.example.data.repository.StudioRepository
+import com.example.data.stage11.ExportGuardLevel
+import com.example.data.stage11.ThermalAndBatteryGuard
 import com.example.data.tasks.TaskCategory
 import com.example.data.tasks.TaskCenterManager
 import com.example.domain.model.VideoItem
@@ -179,7 +181,8 @@ class EditorViewModel(
     private val personalTemplateDao: PersonalTemplateDao,
     private val analyzerEngine: VideoAnalyzerEngine,
     private val editorEngine: Media3VideoEditorEngine,
-    private val taskCenterManager: TaskCenterManager
+    private val taskCenterManager: TaskCenterManager,
+    private val thermalGuard: ThermalAndBatteryGuard? = null
 ) : ViewModel() {
 
     private val appContext = context.applicationContext
@@ -714,6 +717,17 @@ class EditorViewModel(
         val project = _uiState.value.project
         if (project.clips.isEmpty() || exportJob?.isActive == true) return
         exportJob = viewModelScope.launch {
+            val settings = studioRepository.settings.first()
+            val guard = thermalGuard?.evaluateExportSafety(
+                thermalSafeGuardEnabled = settings.thermalSafeGuardEnabled,
+                chargingOnlyMode = settings.heavyExportChargingOnly,
+                isHeavyTask = true
+            )
+            if (guard != null && !guard.allowed) {
+                _uiState.update { it.copy(statusMessage = guard.messageAr) }
+                return@launch
+            }
+            val warnNotice = if (guard?.level == ExportGuardLevel.WARNING) guard.messageAr else null
             val taskId = "editor_export_${System.currentTimeMillis()}"
             taskCenterManager.startTask(
                 id = taskId,
@@ -722,8 +736,14 @@ class EditorViewModel(
                 category = TaskCategory.CLIP_EXPORT,
                 indeterminate = false
             )
-            _uiState.update { it.copy(isBusy = true, busyLabel = "جاري التصيير...", exportProgressPercent = 0) }
-            val settings = studioRepository.settings.first()
+            _uiState.update {
+                it.copy(
+                    isBusy = true,
+                    busyLabel = "جاري التصيير...",
+                    exportProgressPercent = 0,
+                    statusMessage = warnNotice ?: it.statusMessage
+                )
+            }
             val result = editorEngine.exportProjectComposition(
                 project = project,
                 saveFolderUri = settings.saveFolderUri,
@@ -1959,7 +1979,8 @@ class EditorViewModel(
         private val personalTemplateDao: PersonalTemplateDao,
         private val analyzerEngine: VideoAnalyzerEngine,
         private val editorEngine: Media3VideoEditorEngine,
-        private val taskCenterManager: TaskCenterManager
+        private val taskCenterManager: TaskCenterManager,
+        private val thermalGuard: ThermalAndBatteryGuard? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -1971,7 +1992,8 @@ class EditorViewModel(
                 personalTemplateDao = personalTemplateDao,
                 analyzerEngine = analyzerEngine,
                 editorEngine = editorEngine,
-                taskCenterManager = taskCenterManager
+                taskCenterManager = taskCenterManager,
+                thermalGuard = thermalGuard
             ) as T
         }
     }

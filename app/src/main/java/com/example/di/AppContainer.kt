@@ -33,6 +33,15 @@ import com.example.data.stage8.AutoFolderHighlightPlanner
 import com.example.data.stage8.CanvasVideoCreationEngine
 import com.example.data.stage8.LosslessVideoToolsEngine
 import com.example.data.stage8.SmartCompressorEngine
+import com.example.data.stage9.GifWebpAndThumbnailEngine
+import com.example.data.stage9.VideoDoctorAndComplianceEngine
+import com.example.data.stage9.VisualDiffAndOcrEngine
+import com.example.data.stage10.ReactionAndMultiTakeEngine
+import com.example.data.stage10.SelfieSegmentationEngine
+import com.example.data.stage11.AesZipShareEngine
+import com.example.data.stage11.PrivateVaultEngine
+import com.example.data.stage11.SmartCleanerAndBackupEngine
+import com.example.data.stage11.ThermalAndBatteryGuard
 import com.example.data.tasks.AutomationPipelineRunner
 import com.example.data.tasks.TaskCenterManager
 import com.example.worker.DownloadWorkScheduler
@@ -204,6 +213,52 @@ class AppContainer(context: Context) {
 
     val stage8BatchScheduler: Stage8BatchScheduler by lazy {
         Stage8BatchScheduler(appContext)
+    }
+
+    // Stage 9: Video Doctor, Compliance, Visual Diff, OCR, GIF/WebP & Thumbnail Studio
+    val videoDoctorAndComplianceEngine: VideoDoctorAndComplianceEngine by lazy {
+        VideoDoctorAndComplianceEngine(appContext, losslessVideoToolsEngine)
+    }
+
+    val visualDiffAndOcrEngine: VisualDiffAndOcrEngine by lazy {
+        VisualDiffAndOcrEngine(appContext, canvasVideoCreationEngine)
+    }
+
+    val gifWebpAndThumbnailEngine: GifWebpAndThumbnailEngine by lazy {
+        GifWebpAndThumbnailEngine(appContext)
+    }
+
+    // Stage 10: Capture, Teleprompter, Screen Recorder, Clapperboard & Offline Selfie Segmentation
+    val selfieSegmentationEngine: SelfieSegmentationEngine by lazy {
+        SelfieSegmentationEngine(appContext, losslessVideoToolsEngine)
+    }
+
+    val reactionAndMultiTakeEngine: ReactionAndMultiTakeEngine by lazy {
+        ReactionAndMultiTakeEngine(appContext, audioCodecAndTagEngine, losslessVideoToolsEngine)
+    }
+
+    // Stage 11: Security, Vault, AES Encrypted ZIP, Thermal Guard, Smart Cleaner & Full Backup
+    val privateVaultEngine: PrivateVaultEngine by lazy {
+        PrivateVaultEngine(appContext, database.vaultItemDao())
+    }
+
+    val aesZipShareEngine: AesZipShareEngine by lazy {
+        AesZipShareEngine(appContext, privateVaultEngine)
+    }
+
+    val thermalAndBatteryGuard: ThermalAndBatteryGuard by lazy {
+        ThermalAndBatteryGuard(appContext)
+    }
+
+    val smartCleanerAndBackupEngine: SmartCleanerAndBackupEngine by lazy {
+        SmartCleanerAndBackupEngine(
+            context = appContext,
+            database = database,
+            settingsDataStore = settingsDataStore,
+            codecInspector = codecInspector,
+            thermalGuard = thermalAndBatteryGuard,
+            vaultEngine = privateVaultEngine
+        )
     }
 
     @OptIn(UnstableApi::class)

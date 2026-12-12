@@ -11,6 +11,7 @@ import com.example.data.local.db.PlaylistWatchEntity
 import com.example.data.local.db.ProjectDraftDao
 import com.example.data.local.db.ProjectDraftEntity
 import com.example.data.local.db.PrompterDao
+import com.example.data.local.db.PrompterSceneEntity
 import com.example.data.local.db.PrompterScriptEntity
 import com.example.data.local.db.TaskLogDao
 import com.example.data.local.db.TaskLogEntity
@@ -110,4 +111,60 @@ class StudioRepository(
     }
 
     suspend fun clearTaskLogs() = taskLogDao.clearAll()
+
+    // Stage 10: Teleprompter Script & Scene Room CRUD
+    fun observePrompterScenes(scriptId: Long): Flow<List<PrompterSceneEntity>> =
+        prompterDao.observeScenes(scriptId)
+
+    suspend fun getPrompterScenesOnce(scriptId: Long): List<PrompterSceneEntity> =
+        prompterDao.getScenesOnce(scriptId)
+
+    suspend fun savePrompterScript(script: PrompterScriptEntity): Long =
+        if (script.id == 0L) {
+            prompterDao.insertScript(script)
+        } else {
+            prompterDao.updateScript(script.copy(updatedAt = System.currentTimeMillis()))
+            script.id
+        }
+
+    suspend fun deletePrompterScript(scriptId: Long) = prompterDao.deleteScriptById(scriptId)
+
+    suspend fun savePrompterScene(scene: PrompterSceneEntity): Long =
+        if (scene.id == 0L) {
+            prompterDao.insertScene(scene)
+        } else {
+            prompterDao.updateScene(scene)
+            scene.id
+        }
+
+    suspend fun deletePrompterScene(sceneId: Long) = prompterDao.deleteSceneById(sceneId)
+
+    // Stage 11: Security, Guard, Overlay, Language & Export Defaults
+    suspend fun updateStage11Preferences(
+        appLanguageCode: String? = null,
+        useLtrTechnicalNumbers: Boolean? = null,
+        defaultExportCodec: String? = null,
+        defaultExportResolution: String? = null,
+        defaultExportFps: Int? = null,
+        thermalSafeGuardEnabled: Boolean? = null,
+        heavyExportChargingOnly: Boolean? = null,
+        floatingToolboxEnabled: Boolean? = null,
+        vaultUseBiometric: Boolean? = null
+    ) = settingsDataStore.updateStage11Preferences(
+        appLanguageCode = appLanguageCode,
+        useLtrTechnicalNumbers = useLtrTechnicalNumbers,
+        defaultExportCodec = defaultExportCodec,
+        defaultExportResolution = defaultExportResolution,
+        defaultExportFps = defaultExportFps,
+        thermalSafeGuardEnabled = thermalSafeGuardEnabled,
+        heavyExportChargingOnly = heavyExportChargingOnly,
+        floatingToolboxEnabled = floatingToolboxEnabled,
+        vaultUseBiometric = vaultUseBiometric
+    )
+
+    suspend fun setVaultPinCredential(salt: String, hash: String) =
+        settingsDataStore.setVaultPinCredential(salt, hash)
+
+    suspend fun clearVaultPinCredential() =
+        settingsDataStore.clearVaultPinCredential()
 }
