@@ -527,7 +527,7 @@ class EditorViewModel(
     }
 
     fun updateSelectedClipSpeed(speed: Float) {
-        updateSelectedClip("تعديل السرعة إلى ${String.format("%.2fx", speed)}") {
+        updateSelectedClip("تعديل السرعة إلى ${String.format(java.util.Locale.US, "%.2fx", speed)}") {
             it.copy(speed = speed.coerceIn(0.25f, 8.0f))
         }
     }

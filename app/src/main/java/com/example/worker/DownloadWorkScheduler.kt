@@ -4,10 +4,14 @@ import android.content.Context
 import androidx.work.Constraints
 import androidx.work.Data
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import com.example.core.util.ActionDebouncer
+import com.example.core.util.StorageCheckResult
+import com.example.core.util.StoragePreflightGuard
 import com.example.data.downloader.DownloadRequestSpec
 import com.example.data.downloader.NetworkClientProvider
 import com.example.data.local.db.DownloadHistoryDao
@@ -30,11 +34,30 @@ class DownloadWorkScheduler(
     private val settingsDataStore: SettingsDataStore
 ) {
     private val workManager by lazy { WorkManager.getInstance(context.applicationContext) }
+    private val enqueueDebouncer = ActionDebouncer(defaultWindowMs = 1_200L)
 
     suspend fun enqueueDownload(spec: DownloadRequestSpec): EnqueueDownloadOutcome {
         val normalizedUrl = spec.sourceUrl.trim()
         if (normalizedUrl.isBlank()) {
             return EnqueueDownloadOutcome.Failed("الرابط فارغ")
+        }
+        val debounceKey = "${normalizedUrl}|${spec.mode.name}|${spec.selectedFormatId}"
+        if (!enqueueDebouncer.shouldAllow(debounceKey)) {
+            val existing = downloadHistoryDao.findExistingByUrlAndMode(normalizedUrl, spec.mode.name)
+            return if (existing != null) {
+                EnqueueDownloadOutcome.DuplicateDetected(existing)
+            } else {
+                EnqueueDownloadOutcome.Failed("الطلب قيد الإرسال بالفعل — انتظر لحظة")
+            }
+        }
+
+        val spaceCheck = StoragePreflightGuard.checkSpace(
+            targetDir = context.cacheDir,
+            estimatedOutputBytes = 40L * 1024L * 1024L,
+            minSafetyMarginMb = 64
+        )
+        if (spaceCheck is StorageCheckResult.Insufficient) {
+            return EnqueueDownloadOutcome.Failed(spaceCheck.messageAr)
         }
 
         if (!spec.allowDuplicate) {
@@ -118,7 +141,12 @@ class DownloadWorkScheduler(
         if (existingRow != null) {
             downloadHistoryDao.update(existingRow.copy(workerId = workRequest.id.toString()))
         }
-        workManager.enqueue(workRequest)
+        if (!spec.allowDuplicate) {
+            val uniqueWorkName = "dl_${debounceKey.hashCode().toUInt()}"
+            workManager.enqueueUniqueWork(uniqueWorkName, ExistingWorkPolicy.KEEP, workRequest)
+        } else {
+            workManager.enqueue(workRequest)
+        }
 
         return EnqueueDownloadOutcome.Enqueued(rowId, workRequest.id.toString())
     }

@@ -376,7 +376,7 @@ private fun SlideshowAndCollageSection(
 
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("مدة كل شريحة:", style = MaterialTheme.typography.bodyMedium)
-                    LtrContent { Text("${String.format("%.1f", state.globalSlideDurationMs / 1000f)}s", style = MonoMetricStyle) }
+                    LtrContent { Text("${String.format(java.util.Locale.US, "%.1f", state.globalSlideDurationMs / 1000f)}s", style = MonoMetricStyle) }
                 }
                 Slider(
                     value = state.globalSlideDurationMs.toFloat(),

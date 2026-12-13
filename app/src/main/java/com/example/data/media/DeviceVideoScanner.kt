@@ -11,9 +11,9 @@ import android.os.Build
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.OpenableColumns
-import android.util.LruCache
 import android.util.Size
 import com.example.core.util.FormatUtils
+import com.example.core.util.ThumbnailBitmapPoolAndCache
 import com.example.domain.model.MediaPermissionState
 import com.example.domain.model.VideoItem
 import kotlinx.coroutines.Dispatchers
@@ -23,7 +23,7 @@ class DeviceVideoScanner(
     private val context: Context,
     private val permissionsManager: MediaPermissionsManager
 ) {
-    private val thumbnailCache = object : LruCache<String, Bitmap>(64) {}
+    private val thumbnailCache = ThumbnailBitmapPoolAndCache.shared
 
     suspend fun scanDeviceVideos(
         extraPickerUris: List<Uri> = emptyList(),
@@ -282,9 +282,10 @@ class DeviceVideoScanner(
     }
 
     suspend fun loadVideoThumbnail(uriString: String): Bitmap? = withContext(Dispatchers.IO) {
-        thumbnailCache.get(uriString)?.let { return@withContext it }
+        val cacheKey = "gallery_thumb_$uriString"
+        thumbnailCache.get(cacheKey)?.let { return@withContext it }
         val uri = Uri.parse(uriString)
-        val bitmap = runCatching {
+        val rawBitmap = runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 context.contentResolver.loadThumbnail(uri, Size(360, 240), null)
             } else {
@@ -296,11 +297,17 @@ class DeviceVideoScanner(
                     runCatching { retriever.release() }
                 }
             }
-        }.getOrNull()
+        }.getOrNull() ?: return@withContext null
 
-        if (bitmap != null) {
-            thumbnailCache.put(uriString, bitmap)
+        val pooled = if (rawBitmap.width > 360 || rawBitmap.height > 240) {
+            val scale = minOf(360f / rawBitmap.width.coerceAtLeast(1), 240f / rawBitmap.height.coerceAtLeast(1))
+            val targetW = (rawBitmap.width * scale).toInt().coerceAtLeast(1)
+            val targetH = (rawBitmap.height * scale).toInt().coerceAtLeast(1)
+            thumbnailCache.scaleIntoPooledBitmap(rawBitmap, targetW, targetH, recycleSource = true)
+        } else {
+            rawBitmap
         }
-        bitmap
+        thumbnailCache.put(cacheKey, pooled)
+        pooled
     }
 }

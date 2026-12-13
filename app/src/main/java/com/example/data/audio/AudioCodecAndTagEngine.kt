@@ -14,6 +14,9 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import androidx.documentfile.provider.DocumentFile
+import com.example.core.util.MediaEdgeCaseGuards
+import com.example.core.util.StorageCheckResult
+import com.example.core.util.StoragePreflightGuard
 import com.yausername.ffmpeg.FFmpeg
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -46,7 +49,7 @@ class AudioCodecAndTagEngine(private val context: Context) {
         maxDurationMs: Long = 240_000L
     ): Result<PcmAudioBuffer> = withContext(Dispatchers.IO) {
         runCatching {
-            val uri = Uri.parse(uriString)
+            val uri = MediaEdgeCaseGuards.validateReadableMediaUri(context, uriString).getOrThrow()
             // Fast path for local WAV file URI
             if (uri.scheme == "file" && uri.path?.endsWith(".wav", true) == true) {
                 val f = File(uri.path!!)
@@ -94,9 +97,9 @@ class AudioCodecAndTagEngine(private val context: Context) {
 
                 extractor.selectTrack(audioIdx)
                 val mime = audioFmt.getString(MediaFormat.KEY_MIME).orEmpty()
-                val initialSr = audioFmt.getInteger(MediaFormat.KEY_SAMPLE_RATE, 44100)
+                val initialSr = com.example.core.util.MediaCodecCompatUtils.getIntOrDefault(audioFmt, MediaFormat.KEY_SAMPLE_RATE, 44100)
                 var currentSr = initialSr
-                var currentCh = audioFmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT, 2).coerceIn(1, 2)
+                var currentCh = com.example.core.util.MediaCodecCompatUtils.getIntOrDefault(audioFmt, MediaFormat.KEY_CHANNEL_COUNT, 2).coerceIn(1, 2)
 
                 codec = MediaCodec.createDecoderByType(mime)
                 codec.configure(audioFmt, null, null, 0)
@@ -131,8 +134,8 @@ class AudioCodecAndTagEngine(private val context: Context) {
                     val outIdx = codec.dequeueOutputBuffer(info, 10_000L)
                     if (outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                         val newFmt = codec.outputFormat
-                        currentSr = newFmt.getInteger(MediaFormat.KEY_SAMPLE_RATE, currentSr)
-                        currentCh = newFmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT, currentCh).coerceIn(1, 8)
+                        currentSr = com.example.core.util.MediaCodecCompatUtils.getIntOrDefault(newFmt, MediaFormat.KEY_SAMPLE_RATE, currentSr)
+                        currentCh = com.example.core.util.MediaCodecCompatUtils.getIntOrDefault(newFmt, MediaFormat.KEY_CHANNEL_COUNT, currentCh).coerceIn(1, 8)
                     } else if (outIdx >= 0) {
                         val outBuf = codec.getOutputBuffer(outIdx)
                         if (outBuf != null && info.size > 0) {
@@ -204,6 +207,15 @@ class AudioCodecAndTagEngine(private val context: Context) {
     ): Result<EncodedAudioOutput> = withContext(Dispatchers.IO) {
         runCatching {
             val resampled = AudioDspProcessor.resampleBuffer(buffer, sampleRateOption.hz)
+            val estWavBytes = resampled.frameCount.toLong() * 4L
+            val spaceCheck = StoragePreflightGuard.checkSpace(
+                targetDir = context.cacheDir,
+                estimatedOutputBytes = estWavBytes.coerceAtLeast(16L * 1024L * 1024L),
+                minSafetyMarginMb = 32
+            )
+            if (spaceCheck is StorageCheckResult.Insufficient) {
+                throw IllegalStateException(spaceCheck.messageAr)
+            }
             val safeBase = baseName.replace(Regex("""[\\/:*?"<>|\r\n]+"""), "_").ifBlank {
                 "Vidyohatek_Audio_${System.currentTimeMillis()}"
             }
@@ -337,13 +349,7 @@ class AudioCodecAndTagEngine(private val context: Context) {
             val pb = ProcessBuilder(cmd)
             pb.environment().putAll(env)
             val proc = pb.start()
-            val finished = proc.waitFor(45, TimeUnit.SECONDS)
-            if (!finished) {
-                proc.destroyForcibly()
-                false
-            } else {
-                proc.exitValue() == 0
-            }
+            com.example.core.util.MediaCodecCompatUtils.waitForProcessCompat(proc, 45_000L)
         }.getOrDefault(false)
     }
 

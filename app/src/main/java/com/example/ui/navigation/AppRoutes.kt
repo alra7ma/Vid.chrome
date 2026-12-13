@@ -42,11 +42,8 @@ sealed interface AppRoute {
     @Serializable data object Teleprompter : AppRoute
     @Serializable data class CaptureStudio(val initialTab: Int = 0) : AppRoute
 
-    // Upcoming Stages (11-14) Typed Route Skeleton
-    @Serializable data object Playlists : AppRoute
+    // Stage 11-14 Active & Roadmap Screens
     @Serializable data object Vault : AppRoute
-    @Serializable data object Automation : AppRoute
-    @Serializable data object Templates : AppRoute
     @Serializable data class UpcomingStage(
         val stageNumber: Int,
         val title: String,
@@ -74,6 +71,6 @@ val VidyohatekRoadmapStages = listOf(
     RoadmapStageInfo(10, "أدوات التصوير والتسجيل والذكاء المحلي", "مسجل الشاشة MediaProjection+HUD، ردة الفعل، الكلاكيت 1kHz، كاميرا الملقن CameraX Pro بالإملاء والمرآة واللقطات المتعددة والتصفيق والأفق والهيستوجرام وSobel Focus Peaking، وعزل الخلفية محلياً ML Kit Selfie Segmentation", isCompleted = true),
     RoadmapStageInfo(11, "الأمان، الحماية، والإدارة الشاملة", "الخزنة الخاصة بالبصمة وAES-256-GCM و.nomedia، مشاركة ZIP مشفر، الأدوات العائمة، الحماية الحرارية والبطارية، المنظف الذكي، وسجل التشخيص والنسخ الاحتياطي الشامل", isCompleted = true),
     RoadmapStageInfo(12, "الاختبارات الآلية الشاملة (Unit Tests)", "اختبارات وحدات حقيقية لمحركات الفيديو والألوان والملفات وM3U8/LUT والصوت والـ DSP والـ LUFS", isCompleted = true),
-    RoadmapStageInfo(13, "أدوات المطورين المتقدمة والنسخ الاحتياطي", "تصدير واستيراد الحزم الاحتياطية وسجلات الأداء الشاملة"),
-    RoadmapStageInfo(14, "الصقل النهائي واختبارات الأداء والإطلاق", "مراجعة الأداء الشاملة، الاستقرار، وإطلاق النسخة النهائية")
+    RoadmapStageInfo(13, "تحسين الأداء، جودة التجربة والاستقرار", "LruCache+Bitmap Pool، فحص StatFs، منع التكرار WorkManager، حماية تسريب الذاكرة، الإرسال الفوري بين الشاشات، تدقيق RTL والوصول، SavedStateHandle، الروابط العميقة وShare Sheet، واختبارات Compose UI", isCompleted = true),
+    RoadmapStageInfo(14, "التدقيق النهائي، الأمان، الاعتماديات والإطلاق", "تدقيق FileProvider وScoped Storage وWi-Fi، تنظيف الاعتماديات، فحص Lint والـ Manifest، وخط بناء GitHub Actions", isCompleted = true)
 )

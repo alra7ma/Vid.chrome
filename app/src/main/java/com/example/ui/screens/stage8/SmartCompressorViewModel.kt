@@ -1,10 +1,14 @@
 package com.example.ui.screens.stage8
 
 import android.net.Uri
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.work.WorkInfo
+import com.example.core.util.StorageCheckResult
 import com.example.data.editor.EditorAspectRatio
 import com.example.data.repository.StudioRepository
 import com.example.data.stage8.CompressionEstimator
@@ -86,16 +90,27 @@ class SmartCompressorViewModel(
     private val losslessTools: LosslessVideoToolsEngine,
     private val batchScheduler: Stage8BatchScheduler,
     private val taskCenterManager: TaskCenterManager,
-    private val thermalGuard: ThermalAndBatteryGuard? = null
+    private val thermalGuard: ThermalAndBatteryGuard? = null,
+    private val savedStateHandle: SavedStateHandle = SavedStateHandle()
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(SmartCompressorUiState())
+    private val _uiState = MutableStateFlow(restoreState(savedStateHandle))
     val uiState: StateFlow<SmartCompressorUiState> = _uiState.asStateFlow()
 
     val batchWorkInfos: StateFlow<List<WorkInfo>> = batchScheduler.observeBatchJobs()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    fun selectTab(tab: SmartCompressorTab) = _uiState.update { it.copy(activeTab = tab) }
+    init {
+        val restoredFirst = _uiState.value.selectedVideoUris.firstOrNull()
+        if (!restoredFirst.isNullOrBlank()) {
+            probePrimary(restoredFirst)
+        }
+    }
+
+    fun selectTab(tab: SmartCompressorTab) {
+        _uiState.update { it.copy(activeTab = tab) }
+        savedStateHandle[KEY_TAB] = tab.name
+    }
 
     fun setInitialVideoIfEmpty(uri: String) {
         if (uri.isNotBlank() && _uiState.value.selectedVideoUris.isEmpty()) {
@@ -107,6 +122,7 @@ class SmartCompressorViewModel(
         if (uris.isEmpty()) return
         val strList = uris.map { it.toString() }.distinct()
         _uiState.update { it.copy(selectedVideoUris = strList) }
+        savedStateHandle[KEY_URIS] = ArrayList(strList)
         probePrimary(strList.first())
     }
 
@@ -163,6 +179,10 @@ class SmartCompressorViewModel(
     private fun updateCompressorConfig(transform: SmartCompressorUiState.() -> SmartCompressorUiState) {
         _uiState.update { st ->
             val next = st.transform()
+            savedStateHandle[KEY_CODEC] = next.codec.name
+            savedStateHandle[KEY_RES] = next.resolutionPreset.name
+            savedStateHandle[KEY_TARGET_MODE] = next.useTargetFileSizeMode
+            savedStateHandle[KEY_TARGET_MB] = next.targetFileSizeMb
             next.copy(liveEstimate = recomputeEstimate(next))
         }
     }
@@ -204,6 +224,11 @@ class SmartCompressorViewModel(
         val st = _uiState.value
         if (st.selectedVideoUris.isEmpty()) {
             _uiState.update { it.copy(statusMessage = "اختر الفيديوهات أولاً للجدولة") }
+            return
+        }
+        val spaceCheck = batchScheduler.checkPreflightSpace(st.selectedVideoUris)
+        if (spaceCheck is StorageCheckResult.Insufficient) {
+            _uiState.update { it.copy(statusMessage = spaceCheck.messageAr) }
             return
         }
         batchScheduler.enqueueBatchCompression(
@@ -435,8 +460,52 @@ class SmartCompressorViewModel(
                 losslessTools = losslessTools,
                 batchScheduler = batchScheduler,
                 taskCenterManager = taskCenterManager,
-                thermalGuard = thermalGuard
+                thermalGuard = thermalGuard,
+                savedStateHandle = SavedStateHandle()
             ) as T
+        }
+
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
+            return SmartCompressorViewModel(
+                studioRepository = studioRepository,
+                compressorEngine = compressorEngine,
+                losslessTools = losslessTools,
+                batchScheduler = batchScheduler,
+                taskCenterManager = taskCenterManager,
+                thermalGuard = thermalGuard,
+                savedStateHandle = extras.createSavedStateHandle()
+            ) as T
+        }
+    }
+
+    companion object {
+        private const val KEY_TAB = "comp_tab"
+        private const val KEY_URIS = "comp_uris"
+        private const val KEY_CODEC = "comp_codec"
+        private const val KEY_RES = "comp_res"
+        private const val KEY_TARGET_MODE = "comp_target_mode"
+        private const val KEY_TARGET_MB = "comp_target_mb"
+
+        private fun restoreState(handle: SavedStateHandle): SmartCompressorUiState {
+            val tab = handle.get<String>(KEY_TAB)?.let { n ->
+                SmartCompressorTab.entries.firstOrNull { it.name == n }
+            } ?: SmartCompressorTab.SMART_COMPRESS
+            val codec = handle.get<String>(KEY_CODEC)?.let { n ->
+                VideoCompressionCodec.entries.firstOrNull { it.name == n }
+            } ?: VideoCompressionCodec.H264_AVC
+            val res = handle.get<String>(KEY_RES)?.let { n ->
+                CompressionResolutionPreset.entries.firstOrNull { it.name == n }
+            } ?: CompressionResolutionPreset.P720
+            val uris = handle.get<ArrayList<String>>(KEY_URIS)?.toList() ?: emptyList()
+            return SmartCompressorUiState(
+                activeTab = tab,
+                selectedVideoUris = uris,
+                codec = codec,
+                resolutionPreset = res,
+                useTargetFileSizeMode = handle[KEY_TARGET_MODE] ?: false,
+                targetFileSizeMb = handle[KEY_TARGET_MB] ?: 25f
+            )
         }
     }
 }

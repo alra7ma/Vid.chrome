@@ -429,10 +429,10 @@ class PrivateVaultEngine(
 
     private fun resolveConfinedFile(baseDir: File, untrustedName: String): File {
         val safeLeaf = File(untrustedName).name
-        val candidate = File(baseDir, safeLeaf)
-        val baseCanonical = baseDir.canonicalFile.toPath()
-        val candidateCanonical = candidate.canonicalFile.toPath()
-        require(candidateCanonical.startsWith(baseCanonical)) { "مسار غير مسموح خارج مجلد الخزنة" }
+        val candidate = File(baseDir, safeLeaf).canonicalFile
+        require(com.example.core.util.MediaCodecCompatUtils.isCanonicalChildOf(candidate, baseDir)) {
+            "مسار غير مسموح خارج مجلد الخزنة"
+        }
         return candidate
     }
 

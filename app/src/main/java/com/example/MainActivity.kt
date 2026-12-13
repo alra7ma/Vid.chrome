@@ -68,6 +68,7 @@ import com.example.data.local.prefs.UserSettings
 import com.example.di.AppContainer
 import com.example.domain.model.VideoItem
 import com.example.ui.navigation.AppRoute
+import com.example.ui.navigation.DeepLinkAndIntentParser
 import com.example.ui.screens.audio.AudioStudioScreen
 import com.example.ui.screens.audio.AudioStudioViewModel
 import com.example.ui.screens.codecs.CodecInspectorScreen
@@ -195,9 +196,9 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
-        if (isTeleprompterActive.value && event.action == android.view.KeyEvent.ACTION_DOWN) {
-            when (event.keyCode) {
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent?): Boolean {
+        if (isTeleprompterActive.value) {
+            when (keyCode) {
                 android.view.KeyEvent.KEYCODE_VOLUME_DOWN -> {
                     teleprompterVolumeScrollHandler?.invoke(160f)
                     return true
@@ -208,7 +209,7 @@ class MainActivity : FragmentActivity() {
                 }
             }
         }
-        return super.dispatchKeyEvent(event)
+        return super.onKeyDown(keyCode, event)
     }
 
     override fun onUserLeaveHint() {
@@ -298,28 +299,7 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun handleShortcutIntent(intent: Intent?) {
-        if (intent?.action == Intent.ACTION_SEND && intent.type == "text/plain") {
-            val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
-            val extractedUrl = NetworkClientProvider.extractLinksFromText(sharedText).firstOrNull()
-                ?: sharedText.trim()
-            if (extractedUrl.isNotBlank()) {
-                pendingShortcutRoute.value = AppRoute.Downloader(initialUrl = extractedUrl)
-                return
-            }
-        }
-        pendingShortcutRoute.value = when (intent?.action) {
-            ACTION_SHORTCUT_GALLERY -> AppRoute.Gallery
-            ACTION_SHORTCUT_DUPLICATES -> AppRoute.DuplicateFinder
-            ACTION_SHORTCUT_STORAGE -> AppRoute.StorageDashboard
-            ACTION_SHORTCUT_CODECS -> AppRoute.CodecInspector
-            FloatingToolboxService.ACTION_OPEN_SCREEN_RECORDER -> AppRoute.CaptureStudio(initialTab = 0)
-            FloatingToolboxService.ACTION_OPEN_TELEPROMPTER -> AppRoute.Teleprompter
-            FloatingToolboxService.ACTION_DOWNLOAD_CLIPBOARD -> {
-                val clipUrl = intent.getStringExtra(FloatingToolboxService.EXTRA_CLIPBOARD_URL).orEmpty()
-                AppRoute.Downloader(initialUrl = clipUrl)
-            }
-            else -> null
-        }
+        pendingShortcutRoute.value = DeepLinkAndIntentParser.parseLaunchIntent(intent)
     }
 
     companion object {
@@ -575,6 +555,18 @@ private fun VidyohatekAppRoot(
                                 },
                                 onEditVideo = { video ->
                                     navController.navigate(AppRoute.EditorStudio(initialVideoUri = video.uriString))
+                                },
+                                onCompressVideo = { video ->
+                                    navController.navigate(AppRoute.Compressor(initialVideoUri = video.uriString))
+                                },
+                                onInspectDoctor = { video ->
+                                    navController.navigate(AppRoute.VideoDoctor(initialVideoUri = video.uriString))
+                                },
+                                onExtractAudio = { video ->
+                                    navController.navigate(AppRoute.AudioStudio(initialMediaUri = video.uriString))
+                                },
+                                onCreateThumbnail = { video ->
+                                    navController.navigate(AppRoute.ThumbnailStudio(initialVideoUri = video.uriString))
                                 }
                             )
                         }
@@ -649,6 +641,12 @@ private fun VidyohatekAppRoot(
                                 onEnterPip = onEnterPip,
                                 onOpenDlnaCast = { uri, title ->
                                     navController.navigate(AppRoute.DlnaCast(uri, title))
+                                },
+                                onOpenEditor = { uri ->
+                                    navController.navigate(AppRoute.EditorStudio(initialVideoUri = uri))
+                                },
+                                onOpenVideoDoctor = { uri ->
+                                    navController.navigate(AppRoute.VideoDoctor(initialVideoUri = uri))
                                 },
                                 onBack = { navController.popBackStack() }
                             )
@@ -758,7 +756,8 @@ private fun VidyohatekAppRoot(
                                     downloadHistoryDao = container.database.downloadHistoryDao(),
                                     clipboardLinkDao = container.database.clipboardLinkDao(),
                                     playlistWatchDao = container.database.playlistWatchDao(),
-                                    studioRepository = container.studioRepository
+                                    studioRepository = container.studioRepository,
+                                    context = applicationContextSafe(container)
                                 )
                             )
                             DownloaderScreen(
@@ -877,6 +876,12 @@ private fun VidyohatekAppRoot(
                                 onPlayOutputVideo = { uriStr, titleStr ->
                                     navController.navigate(AppRoute.VideoPlayer(uriStr, titleStr))
                                 },
+                                onSendToDoctor = { uriStr ->
+                                    navController.navigate(AppRoute.VideoDoctor(initialVideoUri = uriStr))
+                                },
+                                onSendToEditor = { uriStr ->
+                                    navController.navigate(AppRoute.EditorStudio(initialVideoUri = uriStr))
+                                },
                                 onBack = { navController.popBackStack() }
                             )
                         }
@@ -897,6 +902,12 @@ private fun VidyohatekAppRoot(
                                 initialVideoUri = args.initialVideoUri,
                                 onPlayOutputVideo = { uriStr, titleStr ->
                                     navController.navigate(AppRoute.VideoPlayer(uriStr, titleStr))
+                                },
+                                onSendToEditor = { uriStr ->
+                                    navController.navigate(AppRoute.EditorStudio(initialVideoUri = uriStr))
+                                },
+                                onSendToCompressor = { uriStr ->
+                                    navController.navigate(AppRoute.Compressor(initialVideoUri = uriStr))
                                 },
                                 onBack = { navController.popBackStack() }
                             )

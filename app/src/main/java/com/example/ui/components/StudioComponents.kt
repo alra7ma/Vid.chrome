@@ -79,7 +79,7 @@ fun VideoThumbnailBox(
             )
     ) {
         val currentBitmap = bitmap
-        if (currentBitmap != null) {
+        if (currentBitmap != null && !currentBitmap.isRecycled) {
             Image(
                 bitmap = currentBitmap.asImageBitmap(),
                 contentDescription = "صورة مصغرة للفيديو",

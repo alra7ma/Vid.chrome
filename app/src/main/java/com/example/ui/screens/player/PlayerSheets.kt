@@ -287,13 +287,13 @@ fun ColorPaletteAndEyeSheet(
             }
 
             Text("السطوع والتباين والتشبع:", style = MaterialTheme.typography.titleSmall)
-            Text("التباين: \u2066${String.format("%.2f", state.colorContrast)}\u2069", style = MaterialTheme.typography.labelMedium)
+            Text("التباين: \u2066${String.format(java.util.Locale.US, "%.2f", state.colorContrast)}\u2069", style = MaterialTheme.typography.labelMedium)
             Slider(
                 value = state.colorContrast,
                 onValueChange = { onColorChange(state.colorBrightness, it, state.colorSaturation) },
                 valueRange = 0.7f..1.5f
             )
-            Text("التشبع اللوني: \u2066${String.format("%.2f", state.colorSaturation)}\u2069", style = MaterialTheme.typography.labelMedium)
+            Text("التشبع اللوني: \u2066${String.format(java.util.Locale.US, "%.2f", state.colorSaturation)}\u2069", style = MaterialTheme.typography.labelMedium)
             Slider(
                 value = state.colorSaturation,
                 onValueChange = { onColorChange(state.colorBrightness, state.colorContrast, it) },
@@ -312,7 +312,7 @@ fun ColorPaletteAndEyeSheet(
                         "حيوي" to swatches.vibrantInt,
                         "داكن" to swatches.darkVibrantInt
                     ).forEach { (label, colorInt) ->
-                        val hex = String.format("#%06X", 0xFFFFFF and colorInt)
+                        val hex = String.format(java.util.Locale.US, "#%06X", 0xFFFFFF and colorInt)
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier

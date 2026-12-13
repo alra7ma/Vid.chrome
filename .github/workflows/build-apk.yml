@@ -113,6 +113,22 @@ jobs:
           echo "APP_VERSION_NAME=$NEW_NAME" >> "$GITHUB_ENV"
           echo "Building versionCode=$NEW_CODE versionName=$NEW_NAME"
 
+      - name: Run Unit & Robolectric Tests
+        run: |
+          $GRADLE_CMD :app:testDebugUnitTest \
+            --no-daemon \
+            --no-configuration-cache \
+            --max-workers=2 \
+            --stacktrace
+
+      - name: Run Android Lint
+        run: |
+          $GRADLE_CMD :app:lintDebug \
+            --no-daemon \
+            --no-configuration-cache \
+            --max-workers=2 \
+            --stacktrace
+
       - name: Build Signed Release APK
         if: steps.signing.outputs.mode == 'release'
         env:
@@ -163,11 +179,3 @@ jobs:
           name: vidyohatek-v${{ env.APP_VERSION_NAME }}-apk
           path: ${{ steps.apk.outputs.path }}
           retention-days: 30
-
-      - name: Run Unit & Robolectric Tests
-        run: |
-          $GRADLE_CMD :app:testDebugUnitTest \
-            --no-daemon \
-            --no-configuration-cache \
-            --max-workers=2 \
-            --stacktrace

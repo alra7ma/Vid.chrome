@@ -2,9 +2,13 @@ package com.example.ui.screens.downloader
 
 import android.content.Context
 import android.net.Uri
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.CreationExtras
+import com.example.core.util.MediaEdgeCaseGuards
 import com.example.data.downloader.AudioTargetFormat
 import com.example.data.downloader.DownloadMode
 import com.example.data.downloader.DownloadRequestSpec
@@ -79,10 +83,12 @@ class DownloaderViewModel(
     private val downloadHistoryDao: DownloadHistoryDao,
     private val clipboardLinkDao: ClipboardLinkDao,
     private val playlistWatchDao: PlaylistWatchDao,
-    private val studioRepository: StudioRepository
+    private val studioRepository: StudioRepository,
+    private val appContext: Context? = null,
+    private val savedStateHandle: SavedStateHandle = SavedStateHandle()
 ) : ViewModel() {
 
-    private val formState = MutableStateFlow(DownloaderFormState())
+    private val formState = MutableStateFlow(restoreFormState(savedStateHandle))
 
     val uiState: StateFlow<DownloaderUiState> = combine(
         formState,
@@ -112,12 +118,25 @@ class DownloaderViewModel(
             duplicatePendingSpec = form.duplicatePendingSpec,
             statusMessage = form.statusMessage
         )
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, DownloaderUiState())
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.Eagerly,
+        formState.value.let { form ->
+            DownloaderUiState(
+                urlInput = form.urlInput,
+                selectedTab = form.selectedTab,
+                selectedMode = form.selectedMode,
+                selectedAudioFormat = form.selectedAudioFormat,
+                clipStartInput = form.clipStartInput,
+                clipEndInput = form.clipEndInput
+            )
+        }
+    )
 
     fun applyInitialUrl(url: String) {
         val cleaned = url.trim()
         if (cleaned.isBlank()) return
-        formState.update { it.copy(urlInput = cleaned, selectedTab = 0) }
+        updateFormAndSave { copy(urlInput = cleaned, selectedTab = 0) }
         viewModelScope.launch {
             runCatching {
                 clipboardLinkDao.upsert(
@@ -129,11 +148,11 @@ class DownloaderViewModel(
     }
 
     fun selectTab(tabIndex: Int) {
-        formState.update { it.copy(selectedTab = tabIndex) }
+        updateFormAndSave { copy(selectedTab = tabIndex) }
     }
 
     fun updateUrlInput(value: String) {
-        formState.update { it.copy(urlInput = value) }
+        updateFormAndSave { copy(urlInput = value) }
     }
 
     fun handlePastedText(clipboardText: String) {
@@ -168,6 +187,10 @@ class DownloaderViewModel(
         val raw = formState.value.urlInput.trim()
         if (raw.isBlank()) {
             formState.update { it.copy(statusMessage = "أدخل رابط الفيديو أو القائمة أولاً") }
+            return
+        }
+        if (appContext != null && !MediaEdgeCaseGuards.isNetworkAvailable(appContext)) {
+            formState.update { it.copy(statusMessage = "لا يوجد اتصال بالإنترنت — تحقق من الشبكة وأعد المحاولة") }
             return
         }
         formState.update { it.copy(isInspecting = true, inspectedMedia = null) }
@@ -208,7 +231,7 @@ class DownloaderViewModel(
     }
 
     fun selectMode(mode: DownloadMode) {
-        formState.update { it.copy(selectedMode = mode) }
+        updateFormAndSave { copy(selectedMode = mode) }
     }
 
     fun selectFormat(formatId: String) {
@@ -216,11 +239,11 @@ class DownloaderViewModel(
     }
 
     fun selectAudioFormat(audioTargetFormat: AudioTargetFormat) {
-        formState.update { it.copy(selectedAudioFormat = audioTargetFormat) }
+        updateFormAndSave { copy(selectedAudioFormat = audioTargetFormat) }
     }
 
     fun updateClipRange(startSecStr: String, endSecStr: String) {
-        formState.update { it.copy(clipStartInput = startSecStr, clipEndInput = endSecStr) }
+        updateFormAndSave { copy(clipStartInput = startSecStr, clipEndInput = endSecStr) }
     }
 
     fun toggleAllSubtitles(enabled: Boolean) {
@@ -563,13 +586,25 @@ class DownloaderViewModel(
         formState.update { it.copy(statusMessage = null) }
     }
 
+    private inline fun updateFormAndSave(transform: DownloaderFormState.() -> DownloaderFormState) {
+        val next = formState.value.transform()
+        formState.value = next
+        savedStateHandle[KEY_URL] = next.urlInput
+        savedStateHandle[KEY_TAB] = next.selectedTab
+        savedStateHandle[KEY_MODE] = next.selectedMode.name
+        savedStateHandle[KEY_AUDIO_FMT] = next.selectedAudioFormat.name
+        savedStateHandle[KEY_CLIP_START] = next.clipStartInput
+        savedStateHandle[KEY_CLIP_END] = next.clipEndInput
+    }
+
     class Factory(
         private val youtubeDlEngine: YoutubeDlEngine,
         private val downloadWorkScheduler: DownloadWorkScheduler,
         private val downloadHistoryDao: DownloadHistoryDao,
         private val clipboardLinkDao: ClipboardLinkDao,
         private val playlistWatchDao: PlaylistWatchDao,
-        private val studioRepository: StudioRepository
+        private val studioRepository: StudioRepository,
+        private val context: Context? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -579,8 +614,50 @@ class DownloaderViewModel(
                 downloadHistoryDao,
                 clipboardLinkDao,
                 playlistWatchDao,
-                studioRepository
+                studioRepository,
+                context?.applicationContext,
+                SavedStateHandle()
             ) as T
+        }
+
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
+            return DownloaderViewModel(
+                youtubeDlEngine,
+                downloadWorkScheduler,
+                downloadHistoryDao,
+                clipboardLinkDao,
+                playlistWatchDao,
+                studioRepository,
+                context?.applicationContext,
+                extras.createSavedStateHandle()
+            ) as T
+        }
+    }
+
+    companion object {
+        private const val KEY_URL = "dl_url"
+        private const val KEY_TAB = "dl_tab"
+        private const val KEY_MODE = "dl_mode"
+        private const val KEY_AUDIO_FMT = "dl_audio_fmt"
+        private const val KEY_CLIP_START = "dl_clip_start"
+        private const val KEY_CLIP_END = "dl_clip_end"
+
+        private fun restoreFormState(handle: SavedStateHandle): DownloaderFormState {
+            val mode = handle.get<String>(KEY_MODE)?.let { name ->
+                DownloadMode.entries.firstOrNull { it.name == name }
+            } ?: DownloadMode.EDITOR_READY
+            val audioFmt = handle.get<String>(KEY_AUDIO_FMT)?.let { name ->
+                AudioTargetFormat.entries.firstOrNull { it.name == name }
+            } ?: AudioTargetFormat.M4A
+            return DownloaderFormState(
+                urlInput = handle[KEY_URL] ?: "",
+                selectedTab = (handle[KEY_TAB] ?: 0).coerceIn(0, 3),
+                selectedMode = mode,
+                selectedAudioFormat = audioFmt,
+                clipStartInput = handle[KEY_CLIP_START] ?: "",
+                clipEndInput = handle[KEY_CLIP_END] ?: ""
+            )
         }
     }
 }

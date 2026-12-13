@@ -379,7 +379,7 @@ object CameraAndSensorTelemetryEngine {
                     )
                 }.getOrNull() ?: return@launch
 
-                if (preferredDeviceId != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                if (preferredDeviceId != null) {
                     val audioMgr = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
                     audioMgr.getDevices(AudioManager.GET_DEVICES_INPUTS)
                         .firstOrNull { it.id == preferredDeviceId }

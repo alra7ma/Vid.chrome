@@ -7,6 +7,7 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -17,7 +18,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -133,13 +136,18 @@ fun SettingsScreen(
         viewModel.consumePendingShareIntent()
     }
 
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .testTag("settings_screen"),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+    Box(
+        modifier = modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter
     ) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 840.dp)
+                .testTag("settings_screen"),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
         item {
             SectionHeader(
                 title = "الإعدادات الشاملة والأمان والحماية",
@@ -204,8 +212,11 @@ fun SettingsScreen(
                             Icon(Icons.Rounded.BatteryChargingFull, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
                             Text("الحماية الحرارية والبطارية للتصدير", style = MaterialTheme.typography.titleMedium)
                         }
-                        IconButton(onClick = viewModel::refreshStorageAndThermal) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = "تحديث الحالة")
+                        IconButton(
+                            onClick = viewModel::refreshStorageAndThermal,
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Icon(Icons.Rounded.Refresh, contentDescription = "تحديث حالة الحرارة والبطارية")
                         }
                     }
 
@@ -367,21 +378,21 @@ fun SettingsScreen(
                             FilterChip(
                                 selected = state.settings.defaultExportCodec == key,
                                 onClick = { viewModel.setDefaultExportPreset(codec = key) },
-                                label = { Text(label) }
+                                label = { LtrContent { Text(label) } }
                             )
                         }
                         listOf("720p", "1080p", "4K").forEach { res ->
                             FilterChip(
                                 selected = state.settings.defaultExportResolution == res,
                                 onClick = { viewModel.setDefaultExportPreset(resolution = res) },
-                                label = { Text(res) }
+                                label = { LtrContent { Text(res) } }
                             )
                         }
                         listOf(24, 30, 60).forEach { fps ->
                             FilterChip(
                                 selected = state.settings.defaultExportFps == fps,
                                 onClick = { viewModel.setDefaultExportPreset(fps = fps) },
-                                label = { Text("${fps} FPS") }
+                                label = { LtrContent { Text("$fps FPS") } }
                             )
                         }
                     }
@@ -439,7 +450,7 @@ fun SettingsScreen(
                         value = proxyField,
                         onValueChange = { proxyField = it },
                         label = { Text("بروكسي HTTP / SOCKS5 (اختياري)") },
-                        placeholder = { Text("http://127.0.0.1:8080") },
+                        placeholder = { LtrContent { Text("http://127.0.0.1:8080") } },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -504,6 +515,7 @@ fun SettingsScreen(
                     }
                     Button(
                         onClick = { viewModel.cleanCaches(clearGeneral, clearProxies, clearStaging) },
+                        enabled = !state.isBusy,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("settings_smart_clean_button")
@@ -535,6 +547,7 @@ fun SettingsScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
                             onClick = { createBackupLauncher.launch("Vidyohatek_Backup.zip") },
+                            enabled = !state.isBusy,
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("settings_export_backup_button")
@@ -545,6 +558,7 @@ fun SettingsScreen(
                         }
                         OutlinedButton(
                             onClick = { importBackupLauncher.launch(arrayOf("application/zip", "application/octet-stream")) },
+                            enabled = !state.isBusy,
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("settings_import_backup_button")
@@ -556,6 +570,7 @@ fun SettingsScreen(
                     }
                     FilledTonalButton(
                         onClick = viewModel::exportDiagnosticReport,
+                        enabled = !state.isBusy,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("settings_export_diagnostics_button")
@@ -691,6 +706,7 @@ fun SettingsScreen(
                 }
             }
         }
+    }
     }
 
     state.diagnosticPreviewText?.let { report ->

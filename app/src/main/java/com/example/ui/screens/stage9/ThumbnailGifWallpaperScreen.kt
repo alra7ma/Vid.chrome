@@ -391,7 +391,7 @@ fun ThumbnailGifWallpaperScreen(
                                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     LtrContent {
                                         Text(
-                                            text = "Speed: ${String.format("%.2f", state.gifConfig.speedMultiplier)}x • FPS: ${state.gifConfig.fps} • Width: ${state.gifConfig.widthPx}px",
+                                            text = "Speed: ${String.format(java.util.Locale.US, "%.2f", state.gifConfig.speedMultiplier)}x • FPS: ${state.gifConfig.fps} • Width: ${state.gifConfig.widthPx}px",
                                             style = MaterialTheme.typography.labelLarge
                                         )
                                     }

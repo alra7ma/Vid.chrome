@@ -127,6 +127,11 @@ fun WebSnifferScreen(
 
     fun loadTypedUrl(raw: String) {
         val normalized = WebSnifferViewModel.normalizeUrlInput(raw)
+        if (!normalized.startsWith("https://", ignoreCase = true) &&
+            !normalized.startsWith("http://", ignoreCase = true)
+        ) {
+            return
+        }
         urlInput = normalized
         webViewRef?.loadUrl(normalized)
     }
@@ -474,6 +479,8 @@ private fun SnifferWebView(
                 settings.apply {
                     javaScriptEnabled = true
                     domStorageEnabled = true
+                    allowFileAccess = false
+                    allowContentAccess = false
                     mediaPlaybackRequiresUserGesture = true
                     mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
                     userAgentString = customUserAgent
@@ -502,6 +509,14 @@ private fun SnifferWebView(
                 }
 
                 webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(
+                        view: WebView?,
+                        request: WebResourceRequest?
+                    ): Boolean {
+                        val scheme = request?.url?.scheme?.lowercase().orEmpty()
+                        return scheme != "http" && scheme != "https"
+                    }
+
                     override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                         onProgressChanged(url, view?.title, true, 10)
                     }

@@ -134,8 +134,8 @@ object AudioSyncEngine {
             }
 
             val mime = audioFormat.getString(MediaFormat.KEY_MIME).orEmpty()
-            val sampleRate = audioFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE, 44100)
-            val channelCount = audioFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT, 1).coerceAtLeast(1)
+            val sampleRate = com.example.core.util.MediaCodecCompatUtils.getIntOrDefault(audioFormat, MediaFormat.KEY_SAMPLE_RATE, 44100)
+            val channelCount = com.example.core.util.MediaCodecCompatUtils.getIntOrDefault(audioFormat, MediaFormat.KEY_CHANNEL_COUNT, 1).coerceAtLeast(1)
             val samplesPerBin = ((sampleRate * BIN_MS) / 1000L).toInt().coerceAtLeast(64)
             val maxBins = (MAX_ANALYZE_DURATION_MS / BIN_MS).toInt()
 

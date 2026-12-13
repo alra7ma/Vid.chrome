@@ -1,9 +1,12 @@
 package com.example.ui.screens.studio
 
 import android.net.Uri
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.CreationExtras
 import com.example.data.local.db.ProjectDraftEntity
 import com.example.data.local.db.TaskLogEntity
 import com.example.data.local.prefs.UserSettings
@@ -36,7 +39,8 @@ data class StudioUiState(
 
 class StudioViewModel(
     private val studioRepository: StudioRepository,
-    private val mediaRepository: MediaRepository
+    private val mediaRepository: MediaRepository,
+    private val savedStateHandle: SavedStateHandle = SavedStateHandle()
 ) : ViewModel() {
 
     private val isRefreshing = MutableStateFlow(false)
@@ -147,7 +151,12 @@ class StudioViewModel(
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return StudioViewModel(studioRepository, mediaRepository) as T
+            return StudioViewModel(studioRepository, mediaRepository, SavedStateHandle()) as T
+        }
+
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
+            return StudioViewModel(studioRepository, mediaRepository, extras.createSavedStateHandle()) as T
         }
     }
 }

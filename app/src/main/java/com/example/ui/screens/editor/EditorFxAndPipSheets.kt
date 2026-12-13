@@ -340,10 +340,10 @@ fun EditorPipAndChromaSheet(
                         label = { Text("كروما زرقاء") }
                     )
                 }
-                PipSliderRow("نطاق التشابه (Similarity)", pip.chromaKey.similarity, 0.05f..0.7f, String.format("%.2f", pip.chromaKey.similarity)) { v ->
+                PipSliderRow("نطاق التشابه (Similarity)", pip.chromaKey.similarity, 0.05f..0.7f, String.format(java.util.Locale.US, "%.2f", pip.chromaKey.similarity)) { v ->
                     viewModel.updateSelectedPip { it.copy(chromaKey = it.chromaKey.copy(similarity = v)) }
                 }
-                PipSliderRow("تنعيم الحواف (Edge Feather)", pip.chromaKey.smoothness, 0.01f..0.4f, String.format("%.2f", pip.chromaKey.smoothness)) { v ->
+                PipSliderRow("تنعيم الحواف (Edge Feather)", pip.chromaKey.smoothness, 0.01f..0.4f, String.format(java.util.Locale.US, "%.2f", pip.chromaKey.smoothness)) { v ->
                     viewModel.updateSelectedPip { it.copy(chromaKey = it.chromaKey.copy(smoothness = v)) }
                 }
                 PipSliderRow("إزالة انعكاس اللون (Spill Suppression)", pip.chromaKey.spillSuppression, 0f..1f, "${(pip.chromaKey.spillSuppression * 100).toInt()}%") { v ->
@@ -432,7 +432,7 @@ fun EditorKeyframesAndTransitionsSheet(
                 KeyframeProperty.ROTATION -> -180f..180f
                 KeyframeProperty.OPACITY -> 0f..1f
             }
-            PipSliderRow("القيمة عند المؤشر", kfValue, range, String.format("%.2f", kfValue)) { kfValue = it }
+            PipSliderRow("القيمة عند المؤشر", kfValue, range, String.format(java.util.Locale.US, "%.2f", kfValue)) { kfValue = it }
 
             Text("منحنى نعومة الحركة (Easing Curve):", style = MaterialTheme.typography.labelMedium)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -471,7 +471,7 @@ fun EditorKeyframesAndTransitionsSheet(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                "${kf.property.labelAr} = ${String.format("%.2f", kf.value)} (${kf.easing.labelAr}) @ ${FormatUtils.formatDuration(kf.timeOffsetMs)}",
+                                "${kf.property.labelAr} = ${String.format(java.util.Locale.US, "%.2f", kf.value)} (${kf.easing.labelAr}) @ ${FormatUtils.formatDuration(kf.timeOffsetMs)}",
                                 style = MaterialTheme.typography.labelSmall,
                                 modifier = Modifier.weight(1f)
                             )
@@ -507,7 +507,7 @@ fun EditorKeyframesAndTransitionsSheet(
                         label = "مدة الانتقال",
                         value = clip.transitionOut.durationMs.toFloat(),
                         range = 250f..2500f,
-                        formattedLtr = String.format("%.2fs", clip.transitionOut.durationMs / 1000f)
+                        formattedLtr = String.format(java.util.Locale.US, "%.2fs", clip.transitionOut.durationMs / 1000f)
                     ) { dur ->
                         viewModel.setSelectedClipTransition(clip.transitionOut.type, dur.toLong())
                     }

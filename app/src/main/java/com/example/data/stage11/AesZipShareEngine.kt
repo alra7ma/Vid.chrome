@@ -114,11 +114,12 @@ class AesZipShareEngine(
     ): Result<List<File>> = runCatching {
         if (!outputDir.exists()) outputDir.mkdirs()
         val zf = ZipFile(zipFile, password.toCharArray())
-        val baseCanonical = outputDir.canonicalFile.toPath()
         val headers = zf.fileHeaders
         headers.forEach { header ->
             val target = File(outputDir, File(header.fileName).name).canonicalFile
-            require(target.toPath().startsWith(baseCanonical)) { "مسار إدخال غير مسموح داخل الأرشيف" }
+            require(com.example.core.util.MediaCodecCompatUtils.isCanonicalChildOf(target, outputDir)) {
+                "مسار إدخال غير مسموح داخل الأرشيف"
+            }
         }
         zf.extractAll(outputDir.absolutePath)
         outputDir.listFiles()?.filter { it.isFile } ?: emptyList()
@@ -215,7 +216,7 @@ class AesZipShareEngine(
 
     private fun resolveConfinedFile(baseDir: File, name: String): File {
         val candidate = File(baseDir, File(name).name).canonicalFile
-        require(candidate.toPath().startsWith(baseDir.canonicalFile.toPath())) { "مسار غير صالح" }
+        require(com.example.core.util.MediaCodecCompatUtils.isCanonicalChildOf(candidate, baseDir)) { "مسار غير صالح" }
         return candidate
     }
 

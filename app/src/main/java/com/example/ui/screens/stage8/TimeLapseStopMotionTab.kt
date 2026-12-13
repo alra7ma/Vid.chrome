@@ -55,8 +55,8 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -96,6 +96,8 @@ fun TimeLapseStopMotionTab(
     var useFrontCamera by remember { mutableStateOf(false) }
     var cameraError by remember { mutableStateOf<String?>(null) }
     var imageCapture by remember { mutableStateOf<ImageCapture?>(null) }
+    var boundProvider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
+    var previewViewRef by remember { mutableStateOf<PreviewView?>(null) }
 
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -136,7 +138,11 @@ fun TimeLapseStopMotionTab(
     }
 
     DisposableEffect(Unit) {
-        onDispose { viewModel.stopTimeLapseLoop() }
+        onDispose {
+            viewModel.stopTimeLapseLoop()
+            runCatching { boundProvider?.unbindAll() }
+            imageCapture = null
+        }
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -180,33 +186,36 @@ fun TimeLapseStopMotionTab(
                         .background(Color(0xFF0A0F1A))
                 ) {
                     if (hasCameraPermission && cameraError == null) {
-                        var boundSelector by remember { mutableIntStateOf(CameraSelector.LENS_FACING_BACK) }
+                        LaunchedEffect(hasCameraPermission, useFrontCamera, previewViewRef, lifecycleOwner) {
+                            val pv = previewViewRef ?: return@LaunchedEffect
+                            val desiredFacing = if (useFrontCamera) CameraSelector.LENS_FACING_FRONT else CameraSelector.LENS_FACING_BACK
+                            val future = ProcessCameraProvider.getInstance(context)
+                            future.addListener({
+                                runCatching {
+                                    val provider = future.get()
+                                    boundProvider = provider
+                                    val preview = Preview.Builder().build().also {
+                                        it.surfaceProvider = pv.surfaceProvider
+                                    }
+                                    val cap = ImageCapture.Builder()
+                                        .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+                                        .build()
+                                    val selector = CameraSelector.Builder()
+                                        .requireLensFacing(desiredFacing)
+                                        .build()
+                                    provider.unbindAll()
+                                    provider.bindToLifecycle(lifecycleOwner, selector, preview, cap)
+                                    imageCapture = cap
+                                }.onFailure { err ->
+                                    cameraError = err.message ?: "تعذر تشغيل الكاميرا"
+                                }
+                            }, ContextCompat.getMainExecutor(context))
+                        }
                         AndroidView(
-                            factory = { ctx -> PreviewView(ctx).apply { scaleType = PreviewView.ScaleType.FILL_CENTER } },
-                            update = { previewView ->
-                                val desiredFacing = if (useFrontCamera) CameraSelector.LENS_FACING_FRONT else CameraSelector.LENS_FACING_BACK
-                                if (imageCapture == null || boundSelector != desiredFacing) {
-                                    boundSelector = desiredFacing
-                                    val future = ProcessCameraProvider.getInstance(context)
-                                    future.addListener({
-                                        runCatching {
-                                            val provider = future.get()
-                                            val preview = Preview.Builder().build().also {
-                                                it.surfaceProvider = previewView.surfaceProvider
-                                            }
-                                            val cap = ImageCapture.Builder()
-                                                .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
-                                                .build()
-                                            val selector = CameraSelector.Builder()
-                                                .requireLensFacing(desiredFacing)
-                                                .build()
-                                            provider.unbindAll()
-                                            provider.bindToLifecycle(lifecycleOwner, selector, preview, cap)
-                                            imageCapture = cap
-                                        }.onFailure { err ->
-                                            cameraError = err.message ?: "تعذر تشغيل الكاميرا"
-                                        }
-                                    }, ContextCompat.getMainExecutor(context))
+                            factory = { ctx ->
+                                PreviewView(ctx).apply {
+                                    scaleType = PreviewView.ScaleType.FILL_CENTER
+                                    previewViewRef = this
                                 }
                             },
                             modifier = Modifier.fillMaxSize()

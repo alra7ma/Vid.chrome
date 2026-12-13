@@ -181,6 +181,8 @@ fun TeleprompterCameraScreen(
     }
 
     var cameraInstance by remember { mutableStateOf<Camera?>(null) }
+    var boundCameraProvider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
+    var previewViewRef by remember { mutableStateOf<PreviewView?>(null) }
     var videoCaptureUseCase by remember { mutableStateOf<VideoCapture<Recorder>?>(null) }
     var activeRecording by remember { mutableStateOf<Recording?>(null) }
     var recordingStartPath by remember { mutableStateOf("") }
@@ -202,10 +204,13 @@ fun TeleprompterCameraScreen(
     var prevSampledY by remember { mutableStateOf<ByteArray?>(null) }
     var lastAnalysisMs by remember { mutableLongStateOf(0L) }
 
-    DisposableEffect(Unit) {
+    DisposableEffect(lifecycleOwner) {
         onDispose {
             runCatching { activeRecording?.stop() }
-            analysisExecutor.shutdown()
+            runCatching { boundCameraProvider?.unbindAll() }
+            cameraInstance = null
+            videoCaptureUseCase = null
+            runCatching { analysisExecutor.shutdownNow() }
             runCatching { faceDetector.close() }
         }
     }
@@ -395,7 +400,93 @@ fun TeleprompterCameraScreen(
                     }
                 }
             } else {
-                // 1. Live CameraX Preview + VideoCapture + ImageAnalysis
+                // 1. Live CameraX Preview + VideoCapture + ImageAnalysis (bound via LaunchedEffect, never per-recomposition)
+                LaunchedEffect(hasCameraPerm, state.useFrontCamera, previewViewRef, lifecycleOwner) {
+                    val pv = previewViewRef ?: return@LaunchedEffect
+                    if (!hasCameraPerm) return@LaunchedEffect
+                    val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
+                    cameraProviderFuture.addListener({
+                        val provider = runCatching { cameraProviderFuture.get() }.getOrNull() ?: return@addListener
+                        boundCameraProvider = provider
+                        val selector = if (state.useFrontCamera) {
+                            CameraSelector.DEFAULT_FRONT_CAMERA
+                        } else {
+                            CameraSelector.DEFAULT_BACK_CAMERA
+                        }
+
+                        val preview = Preview.Builder().build().also {
+                            it.surfaceProvider = pv.surfaceProvider
+                        }
+                        val recorder = Recorder.Builder()
+                            .setQualitySelector(QualitySelector.from(Quality.FHD))
+                            .build()
+                        val vc = VideoCapture.withOutput(recorder)
+                        videoCaptureUseCase = vc
+
+                        val analyzer = ImageAnalysis.Builder()
+                            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                            .build()
+                        analyzer.setAnalyzer(analysisExecutor) { proxy ->
+                            val now = System.currentTimeMillis()
+                            val curState = viewModel.uiState.value
+                            val needPixelAnalysis = curState.showHistogram || curState.enableZebra ||
+                                curState.enableFocusPeaking || curState.motionFaceAutoRecordEnabled
+                            if (needPixelAnalysis && now - lastAnalysisMs >= 180L) {
+                                lastAnalysisMs = now
+                                val yPlaneBuf = proxy.planes[0].buffer
+                                val bytes = ByteArray(yPlaneBuf.remaining())
+                                yPlaneBuf.get(bytes)
+
+                                val telemetry = CameraAndSensorTelemetryEngine.analyzeLumaHistogramZebraAndSobelFocus(
+                                    yPlane = bytes,
+                                    width = proxy.width,
+                                    height = proxy.height,
+                                    enableZebra = curState.enableZebra,
+                                    enableFocusPeaking = curState.enableFocusPeaking,
+                                    generateOverlayBitmap = curState.enableZebra || curState.enableFocusPeaking
+                                )
+                                val (motion, nextSampled) = CameraAndSensorTelemetryEngine.computeFrameMotionDelta(
+                                    prevSampledY,
+                                    bytes
+                                )
+                                prevSampledY = nextSampled
+
+                                if (curState.motionFaceAutoRecordEnabled) {
+                                    @OptIn(androidx.camera.core.ExperimentalGetImage::class)
+                                    val mediaImage = proxy.image
+                                    if (mediaImage != null) {
+                                        val inputImg = InputImage.fromMediaImage(mediaImage, proxy.imageInfo.rotationDegrees)
+                                        faceDetector.process(inputImg)
+                                            .addOnSuccessListener { faces ->
+                                                viewModel.onLiveTelemetry(
+                                                    telemetry.copy(
+                                                        faceDetected = faces.isNotEmpty(),
+                                                        motionScore = motion
+                                                    )
+                                                )
+                                            }
+                                            .addOnCompleteListener { proxy.close() }
+                                        return@setAnalyzer
+                                    }
+                                }
+                                viewModel.onLiveTelemetry(telemetry.copy(faceDetected = false, motionScore = motion))
+                            }
+                            proxy.close()
+                        }
+
+                        runCatching {
+                            provider.unbindAll()
+                            cameraInstance = provider.bindToLifecycle(
+                                lifecycleOwner,
+                                selector,
+                                preview,
+                                vc,
+                                analyzer
+                            )
+                        }
+                    }, ContextCompat.getMainExecutor(context))
+                }
+
                 AndroidView(
                     modifier = Modifier.fillMaxSize(),
                     factory = { ctx ->
@@ -405,89 +496,8 @@ fun TeleprompterCameraScreen(
                                 ViewGroup.LayoutParams.MATCH_PARENT
                             )
                             scaleType = PreviewView.ScaleType.FILL_CENTER
+                            previewViewRef = this
                         }
-                    },
-                    update = { previewView ->
-                        val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
-                        cameraProviderFuture.addListener({
-                            val provider = runCatching { cameraProviderFuture.get() }.getOrNull() ?: return@addListener
-                            val selector = if (state.useFrontCamera) {
-                                CameraSelector.DEFAULT_FRONT_CAMERA
-                            } else {
-                                CameraSelector.DEFAULT_BACK_CAMERA
-                            }
-
-                            val preview = Preview.Builder().build().also {
-                                it.surfaceProvider = previewView.surfaceProvider
-                            }
-                            val recorder = Recorder.Builder()
-                                .setQualitySelector(QualitySelector.from(Quality.FHD))
-                                .build()
-                            val vc = VideoCapture.withOutput(recorder)
-                            videoCaptureUseCase = vc
-
-                            val analyzer = ImageAnalysis.Builder()
-                                .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                                .build()
-                            analyzer.setAnalyzer(analysisExecutor) { proxy ->
-                                val now = System.currentTimeMillis()
-                                val needPixelAnalysis = state.showHistogram || state.enableZebra ||
-                                    state.enableFocusPeaking || state.motionFaceAutoRecordEnabled
-                                if (needPixelAnalysis && now - lastAnalysisMs >= 180L) {
-                                    lastAnalysisMs = now
-                                    val yPlaneBuf = proxy.planes[0].buffer
-                                    val bytes = ByteArray(yPlaneBuf.remaining())
-                                    yPlaneBuf.get(bytes)
-
-                                    val telemetry = CameraAndSensorTelemetryEngine.analyzeLumaHistogramZebraAndSobelFocus(
-                                        yPlane = bytes,
-                                        width = proxy.width,
-                                        height = proxy.height,
-                                        enableZebra = state.enableZebra,
-                                        enableFocusPeaking = state.enableFocusPeaking,
-                                        generateOverlayBitmap = state.enableZebra || state.enableFocusPeaking
-                                    )
-                                    val (motion, nextSampled) = CameraAndSensorTelemetryEngine.computeFrameMotionDelta(
-                                        prevSampledY,
-                                        bytes
-                                    )
-                                    prevSampledY = nextSampled
-
-                                    var faceFound = false
-                                    if (state.motionFaceAutoRecordEnabled && proxy.image != null) {
-                                        @Suppress("UnsafeOptInUsageError")
-                                        val mediaImage = proxy.image
-                                        if (mediaImage != null) {
-                                            val inputImg = InputImage.fromMediaImage(mediaImage, proxy.imageInfo.rotationDegrees)
-                                            faceDetector.process(inputImg)
-                                                .addOnSuccessListener { faces ->
-                                                    viewModel.onLiveTelemetry(
-                                                        telemetry.copy(
-                                                            faceDetected = faces.isNotEmpty(),
-                                                            motionScore = motion
-                                                        )
-                                                    )
-                                                }
-                                                .addOnCompleteListener { proxy.close() }
-                                            return@setAnalyzer
-                                        }
-                                    }
-                                    viewModel.onLiveTelemetry(telemetry.copy(faceDetected = faceFound, motionScore = motion))
-                                }
-                                proxy.close()
-                            }
-
-                            runCatching {
-                                provider.unbindAll()
-                                cameraInstance = provider.bindToLifecycle(
-                                    lifecycleOwner,
-                                    selector,
-                                    preview,
-                                    vc,
-                                    analyzer
-                                )
-                            }
-                        }, ContextCompat.getMainExecutor(context))
                     }
                 )
 

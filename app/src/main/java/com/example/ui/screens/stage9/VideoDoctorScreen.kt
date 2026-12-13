@@ -106,6 +106,8 @@ fun VideoDoctorScreen(
     viewModel: VideoDoctorViewModel,
     initialVideoUri: String = "",
     onPlayOutputVideo: (String, String) -> Unit,
+    onSendToEditor: (String) -> Unit = {},
+    onSendToCompressor: (String) -> Unit = {},
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -232,6 +234,22 @@ fun VideoDoctorScreen(
                                     Text("اختيار فيديو")
                                 }
                             }
+                            if (state.primaryVideoUri.isNotBlank()) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FilledTonalButton(
+                                        onClick = { onSendToEditor(state.primaryVideoUri) },
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text("فتح بالمحرر")
+                                    }
+                                    OutlinedButton(
+                                        onClick = { onSendToCompressor(state.primaryVideoUri) },
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text("الضاغط الذكي")
+                                    }
+                                }
+                            }
                             if (state.lastOutput != null) {
                                 val out = state.lastOutput!!
                                 Surface(
@@ -296,7 +314,7 @@ fun VideoDoctorScreen(
                                         LtrContent {
                                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                                 Text("Resolution: ${report.effectiveWidth}x${report.effectiveHeight} (${report.rotationDegrees}°)", style = MonoMetricStyle)
-                                                Text("FPS: ${String.format("%.2f", report.fps)} | Duration: ${FormatUtils.formatDuration(report.durationMs)}", style = MonoMetricStyle)
+                                                Text("FPS: ${String.format(java.util.Locale.US, "%.2f", report.fps)} | Duration: ${FormatUtils.formatDuration(report.durationMs)}", style = MonoMetricStyle)
                                                 Text("Video: ${report.videoCodec} (${report.videoBitrateBps / 1000} kbps)", style = MonoMetricStyle)
                                                 Text("Audio: ${report.audioCodec} (${report.audioSampleRateHz}Hz • ${report.audioChannels}ch)", style = MonoMetricStyle)
                                                 Text("Size: ${FormatUtils.formatBytes(report.sizeBytes)} | Fast-Start moov: ${if (report.hasMoovFirst) "YES" else "NO"}", style = MonoMetricStyle)
@@ -513,7 +531,7 @@ fun VideoDoctorScreen(
                                     state.visualDiff?.let { diff ->
                                         LtrContent {
                                             Text(
-                                                text = "PSNR: ${String.format("%.2f", diff.psnrDb)} dB  •  Diff Pixels: ${String.format("%.1f", diff.diffPercent)}%  •  MSE: ${String.format("%.1f", diff.mse)}",
+                                                text = "PSNR: ${String.format(java.util.Locale.US, "%.2f", diff.psnrDb)} dB  •  Diff Pixels: ${String.format(java.util.Locale.US, "%.1f", diff.diffPercent)}%  •  MSE: ${String.format(java.util.Locale.US, "%.1f", diff.mse)}",
                                                 style = MonoMetricStyle,
                                                 color = MaterialTheme.colorScheme.primary
                                             )
@@ -687,7 +705,7 @@ fun VideoDoctorScreen(
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
                             ) {
                                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Text("فاصل استخراج اللقطات: ${String.format("%.1f", state.timedFrameIntervalSec)} ثانية", style = MaterialTheme.typography.labelMedium)
+                                    Text("فاصل استخراج اللقطات: \u2066${String.format(java.util.Locale.US, "%.1f", state.timedFrameIntervalSec)}\u2069 ثانية", style = MaterialTheme.typography.labelMedium)
                                     Slider(
                                         value = state.timedFrameIntervalSec,
                                         onValueChange = viewModel::updateTimedFrameInterval,

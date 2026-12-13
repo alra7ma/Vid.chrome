@@ -326,14 +326,24 @@ class SelfieSegmentationEngine(
             while (true) {
                 val sz = vExtractor.readSampleData(buf, 0)
                 if (sz < 0) break
-                info.set(0, sz, vExtractor.sampleTime, vExtractor.sampleFlags)
+                info.set(
+                    0,
+                    sz,
+                    vExtractor.sampleTime,
+                    com.example.core.util.MediaCodecCompatUtils.extractorSampleFlagsToCodecFlags(vExtractor.sampleFlags)
+                )
                 muxer.writeSampleData(vDst, buf, info)
                 vExtractor.advance()
             }
             while (true) {
                 val sz = aExtractor.readSampleData(buf, 0)
                 if (sz < 0 || aExtractor.sampleTime > 60_000_000L) break
-                info.set(0, sz, aExtractor.sampleTime, aExtractor.sampleFlags)
+                info.set(
+                    0,
+                    sz,
+                    aExtractor.sampleTime,
+                    com.example.core.util.MediaCodecCompatUtils.extractorSampleFlagsToCodecFlags(aExtractor.sampleFlags)
+                )
                 muxer.writeSampleData(aDst, buf, info)
                 aExtractor.advance()
             }

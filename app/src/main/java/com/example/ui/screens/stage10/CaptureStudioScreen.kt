@@ -49,6 +49,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ScreenShare
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.FiberManualRecord
 import androidx.compose.material.icons.rounded.Image
@@ -57,7 +58,6 @@ import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.MovieCreation
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.ScreenShare
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.VideoCall
 import androidx.compose.material.icons.rounded.VideoFile
@@ -444,7 +444,7 @@ private fun ScreenRecorderTab(
                                     .fillMaxWidth()
                                     .testTag("start_screen_record_button")
                             ) {
-                                Icon(Icons.Rounded.ScreenShare, contentDescription = null)
+                                Icon(Icons.AutoMirrored.Rounded.ScreenShare, contentDescription = null)
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text("بدء تسجيل الشاشة الآن")
                             }
@@ -453,7 +453,7 @@ private fun ScreenRecorderTab(
 
                     if (session.status == ScreenRecordStatus.ERROR && !session.errorMessage.isNullOrBlank()) {
                         Text(
-                            text = session.errorMessage!!,
+                            text = session.errorMessage,
                             color = MaterialTheme.colorScheme.error,
                             style = MaterialTheme.typography.bodySmall
                         )
@@ -548,6 +548,8 @@ private fun ReactionRecorderTab(
     }
     var videoCapture by remember { mutableStateOf<VideoCapture<Recorder>?>(null) }
     var activeRec by remember { mutableStateOf<Recording?>(null) }
+    var boundProvider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
+    var reactionPreviewView by remember { mutableStateOf<PreviewView?>(null) }
 
     LaunchedEffect(state.sourceReactionVideoUri) {
         if (state.sourceReactionVideoUri.isNotBlank()) {
@@ -557,9 +559,35 @@ private fun ReactionRecorderTab(
         }
     }
 
+    LaunchedEffect(hasCamMic, reactionPreviewView, lifecycleOwner) {
+        val pv = reactionPreviewView ?: return@LaunchedEffect
+        if (!hasCamMic) return@LaunchedEffect
+        val fut = ProcessCameraProvider.getInstance(context)
+        fut.addListener({
+            val provider = runCatching { fut.get() }.getOrNull() ?: return@addListener
+            boundProvider = provider
+            val preview = Preview.Builder().build().also { it.surfaceProvider = pv.surfaceProvider }
+            val vc = VideoCapture.withOutput(
+                Recorder.Builder().setQualitySelector(QualitySelector.from(Quality.HD)).build()
+            )
+            videoCapture = vc
+            runCatching {
+                provider.unbindAll()
+                provider.bindToLifecycle(
+                    lifecycleOwner,
+                    CameraSelector.DEFAULT_FRONT_CAMERA,
+                    preview,
+                    vc
+                )
+            }
+        }, ContextCompat.getMainExecutor(context))
+    }
+
     DisposableEffect(Unit) {
         onDispose {
             runCatching { activeRec?.stop() }
+            runCatching { boundProvider?.unbindAll() }
+            videoCapture = null
             sourcePlayer.release()
         }
     }
@@ -638,27 +666,8 @@ private fun ReactionRecorderTab(
                                         ViewGroup.LayoutParams.MATCH_PARENT,
                                         ViewGroup.LayoutParams.MATCH_PARENT
                                     )
+                                    reactionPreviewView = this
                                 }
-                            },
-                            update = { pv ->
-                                val fut = ProcessCameraProvider.getInstance(context)
-                                fut.addListener({
-                                    val provider = runCatching { fut.get() }.getOrNull() ?: return@addListener
-                                    val preview = Preview.Builder().build().also { it.surfaceProvider = pv.surfaceProvider }
-                                    val vc = VideoCapture.withOutput(
-                                        Recorder.Builder().setQualitySelector(QualitySelector.from(Quality.HD)).build()
-                                    )
-                                    videoCapture = vc
-                                    runCatching {
-                                        provider.unbindAll()
-                                        provider.bindToLifecycle(
-                                            lifecycleOwner,
-                                            CameraSelector.DEFAULT_FRONT_CAMERA,
-                                            preview,
-                                            vc
-                                        )
-                                    }
-                                }, ContextCompat.getMainExecutor(context))
                             },
                             modifier = Modifier.fillMaxSize()
                         )

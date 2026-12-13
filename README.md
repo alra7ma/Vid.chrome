@@ -1,18 +1,19 @@
 # تطبيق فيديوهاتك (Vidyohatek)
 
-تطبيق أندرويد متكامل لإدارة الفيديوهات الاحترافية وتنظيم الاستوديو باللغة العربية (`RTL`)، مبني بـ **Kotlin** و**Jetpack Compose** و**Material Design 3** بمعمارية **Clean Architecture + MVVM**.
+تطبيق أندرويد متكامل بمستوى تجاري احترافي لإدارة الفيديوهات، التحميل المتقدم، المونتاج متعدد المسارات بـ **Media3 + OpenGL ES**، هندسة الصوت، الذكاء البصري المحلي **ML Kit**، الأمان والخزنة الخاصة، وأدوات التصوير باللغة العربية الكاملة (`RTL`)، مبني بـ **Kotlin** و**Jetpack Compose** و**Material Design 3** بمعمارية **Clean Architecture + MVVM** (اكتملت جميع المراحل **14/14**).
 
 ---
 
 ## طريقة رفع المشروع إلى GitHub وبناء ملف الـ APK تلقائياً
 
 1. أنشئ مستودعاً جديداً (Repository) على حسابك في **GitHub**.
-2. ارفع جميع ملفات المشروع (تأكد من وجود مجلد `.github/workflows/build-apk.yml` في الجذر).
+2. ارفع جميع ملفات المشروع (تأكد من وجود مجلد `.github/workflows/build-apk.yml` وملف `debug.keystore.base64` في الجذر).
 3. بمجرد الرفع (`git push`)، سيبدأ **GitHub Actions** تلقائياً في:
-   - تشغيل اختبارات الوحدات وRobolectric (`:app:testDebugUnitTest`).
-   - رفع رقم النسخة (`versionCode`) تلقائياً في كل بناء.
-   - توقيع التطبيق بمفتاح ثابت (`Consistent Signing`) ومعرف حزمة ثابت (`com.aistudio.vidyohatek.kmqxrz`).
-   - بناء ملف APK جاهز للتثبيت.
+   - تشغيل جميع اختبارات الوحدات وRobolectric (`:app:testDebugUnitTest`).
+   - فحص الكود عبر **Android Lint** (`:app:lintDebug`).
+   - رفع رقم النسخة (`versionCode`) تلقائياً في كل بناء (`100 + GITHUB_RUN_NUMBER`).
+   - توقيع التطبيق بمفتاح ثابت (`Consistent Signing`) ومعرّف حزمة ثابت (`com.aistudio.vidyohatek.kmqxrz`) لضمان التحديث فوق النسخة القديمة بدون حذفها.
+   - بناء ملف APK جاهز للتثبيت ورفعه في قسم **Artifacts**.
 
 ## مكان تنزيل ملف الـ APK من GitHub
 

@@ -27,7 +27,6 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -42,6 +41,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
@@ -188,7 +188,16 @@ fun TaskCenterScreen(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(task.title, style = MaterialTheme.typography.titleSmall)
-                                        AssistChip(onClick = {}, label = { Text(task.category.labelAr) })
+                                        Surface(
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f)
+                                        ) {
+                                            Text(
+                                                text = task.category.labelAr,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                            )
+                                        }
                                     }
                                     Text(task.detail, style = MaterialTheme.typography.bodySmall)
                                     if (task.isIndeterminate) {
@@ -302,10 +311,16 @@ fun TaskCenterScreen(
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     steps.forEachIndexed { idx, step ->
-                                        AssistChip(
-                                            onClick = {},
-                                            label = { Text("${idx + 1}. ${step.titleAr}") }
-                                        )
+                                        Surface(
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = MaterialTheme.colorScheme.surfaceContainerLow
+                                        ) {
+                                            Text(
+                                                text = "${idx + 1}. ${step.titleAr}",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                            )
+                                        }
                                     }
                                 }
 

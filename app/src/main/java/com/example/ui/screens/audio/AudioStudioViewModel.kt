@@ -5,9 +5,12 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.OpenableColumns
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -112,10 +115,11 @@ class AudioStudioViewModel(
     private val studioRepository: StudioRepository,
     private val codecEngine: AudioCodecAndTagEngine,
     private val audiogramGenerator: AudiogramVideoGenerator,
-    private val taskCenterManager: TaskCenterManager
+    private val taskCenterManager: TaskCenterManager,
+    private val savedStateHandle: SavedStateHandle = SavedStateHandle()
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(AudioStudioUiState())
+    private val _uiState = MutableStateFlow(restoreState(savedStateHandle))
     val uiState: StateFlow<AudioStudioUiState> = _uiState.asStateFlow()
 
     private val voiceRecorder = StudioVoiceRecorder(context.applicationContext)
@@ -169,10 +173,15 @@ class AudioStudioViewModel(
                 _uiState.update { it.copy(recorderTelemetry = tele) }
             }
         }
+        val restoredUri = _uiState.value.sourceUriString
+        if (restoredUri.isNotBlank()) {
+            loadMediaUri(restoredUri)
+        }
     }
 
     fun selectTab(tab: AudioStudioTab) {
         _uiState.update { it.copy(selectedTab = tab) }
+        savedStateHandle[KEY_TAB] = tab.name
     }
 
     fun clearStatusMessage() {
@@ -187,6 +196,7 @@ class AudioStudioViewModel(
 
     fun loadMediaUri(uriString: String) {
         if (uriString.isBlank()) return
+        savedStateHandle[KEY_SOURCE_URI] = uriString
         val displayTitle = resolveDisplayName(uriString)
         viewModelScope.launch {
             _uiState.update { it.copy(busyMessage = "جاري استخراج وفك ترميز الصوت بدقة PCM...") }
@@ -955,8 +965,36 @@ class AudioStudioViewModel(
                 studioRepository = studioRepository,
                 codecEngine = codecEngine,
                 audiogramGenerator = audiogramGenerator,
-                taskCenterManager = taskCenterManager
+                taskCenterManager = taskCenterManager,
+                savedStateHandle = SavedStateHandle()
             ) as T
+        }
+
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
+            return AudioStudioViewModel(
+                context = context,
+                studioRepository = studioRepository,
+                codecEngine = codecEngine,
+                audiogramGenerator = audiogramGenerator,
+                taskCenterManager = taskCenterManager,
+                savedStateHandle = extras.createSavedStateHandle()
+            ) as T
+        }
+    }
+
+    companion object {
+        private const val KEY_TAB = "audio_tab"
+        private const val KEY_SOURCE_URI = "audio_source_uri"
+
+        private fun restoreState(handle: SavedStateHandle): AudioStudioUiState {
+            val tab = handle.get<String>(KEY_TAB)?.let { n ->
+                AudioStudioTab.entries.firstOrNull { it.name == n }
+            } ?: AudioStudioTab.EXTRACT_CONVERT
+            return AudioStudioUiState(
+                selectedTab = tab,
+                sourceUriString = handle[KEY_SOURCE_URI] ?: ""
+            )
         }
     }
 }

@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import com.example.core.util.ThumbnailBitmapPoolAndCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -26,6 +27,8 @@ data class MotionOffsetSample(
 
 class VideoAnalyzerEngine(private val context: Context) {
 
+    private val filmstripCache = ThumbnailBitmapPoolAndCache.shared
+
     suspend fun extractFilmstripThumbnails(
         uriString: String,
         trimStartMs: Long,
@@ -34,17 +37,34 @@ class VideoAnalyzerEngine(private val context: Context) {
     ): List<Bitmap> = withContext(Dispatchers.IO) {
         val safeCount = count.coerceIn(2, 12)
         val span = (trimEndMs - trimStartMs).coerceAtLeast(500L)
+        val result = ArrayList<Bitmap>(safeCount)
+        val missingIndices = mutableListOf<Pair<Int, Long>>()
+
+        for (i in 0 until safeCount) {
+            val frameMs = trimStartMs + (span * i) / safeCount
+            val bucketMs = (frameMs / 250L) * 250L
+            val cacheKey = "filmstrip_${uriString}_${bucketMs}"
+            val cached = filmstripCache.get(cacheKey)
+            if (cached != null && !cached.isRecycled) {
+                result += cached
+            } else {
+                result += Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+                missingIndices += i to frameMs
+            }
+        }
+        if (missingIndices.isEmpty()) return@withContext result
+
         val retriever = MediaMetadataRetriever()
-        val result = mutableListOf<Bitmap>()
         try {
             retriever.setDataSource(context, Uri.parse(uriString))
-            for (i in 0 until safeCount) {
-                val timeUs = (trimStartMs + (span * i) / safeCount) * 1000L
+            for ((idx, frameMs) in missingIndices) {
+                val timeUs = frameMs * 1000L
                 val raw = retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
                 if (raw != null) {
-                    val thumb = Bitmap.createScaledBitmap(raw, 96, 64, true)
-                    if (thumb !== raw) raw.recycle()
-                    result += thumb
+                    val thumb = filmstripCache.scaleIntoPooledBitmap(raw, 96, 64, recycleSource = true)
+                    val bucketMs = (frameMs / 250L) * 250L
+                    filmstripCache.put("filmstrip_${uriString}_${bucketMs}", thumb)
+                    result[idx] = thumb
                 }
             }
         } catch (_: Throwable) {
@@ -52,7 +72,7 @@ class VideoAnalyzerEngine(private val context: Context) {
         } finally {
             runCatching { retriever.release() }
         }
-        result
+        result.filter { it.width > 1 && !it.isRecycled }
     }
 
     suspend fun captureFreezeFrameToFile(

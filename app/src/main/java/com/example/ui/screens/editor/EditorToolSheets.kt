@@ -271,7 +271,7 @@ fun EditorToolTabContent(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text("السرعة الثابتة", style = MaterialTheme.typography.titleSmall)
-                                LtrContent { Text(String.format("%.2fx", clip.speed), style = MonoMetricStyle) }
+                                LtrContent { Text(String.format(java.util.Locale.US, "%.2fx", clip.speed), style = MonoMetricStyle) }
                             }
                             Slider(
                                 value = clip.speed,

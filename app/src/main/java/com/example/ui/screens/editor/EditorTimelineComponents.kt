@@ -966,7 +966,7 @@ private fun TimelineClipBlock(
                 Text(
                     text = buildString {
                         append(FormatUtils.formatDuration(clip.effectiveDurationMs))
-                        if (clip.speed != 1f) append(" ${String.format("%.1fx", clip.speed)}")
+                        if (clip.speed != 1f) append(" ${String.format(java.util.Locale.US, "%.1fx", clip.speed)}")
                         if (clip.isReversed) append(" REV")
                         if (clip.isBoomerang) append(" BOOM")
                         if (clip.isCompound) append(" CMP")

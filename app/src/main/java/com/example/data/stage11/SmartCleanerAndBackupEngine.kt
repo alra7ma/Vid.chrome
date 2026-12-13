@@ -196,6 +196,8 @@ class SmartCleanerAndBackupEngine(
             File(appContext.cacheDir, "vault_playback"),
             File(appContext.cacheDir, "encrypted_zips"),
             File(appContext.cacheDir, "staged_downloads"),
+            File(appContext.cacheDir, "wifi_uploads"),
+            File(appContext.cacheDir, "remote_downloads"),
             File(appContext.cacheDir, "editor_temp"),
             File(appContext.cacheDir, "image_manager_disk_cache"),
             File(appContext.cacheDir, "diagnostics"),
@@ -203,8 +205,8 @@ class SmartCleanerAndBackupEngine(
         )
         val excludedNames = setOf(
             "proxy_videos", "proxies", "vault_playback", "encrypted_zips",
-            "staged_downloads", "editor_temp", "image_manager_disk_cache",
-            "diagnostics", "backups"
+            "staged_downloads", "wifi_uploads", "remote_downloads", "editor_temp",
+            "image_manager_disk_cache", "diagnostics", "backups"
         )
 
         val proxyBytes = proxyDirs.sumOf { dirSize(it) }
@@ -248,6 +250,8 @@ class SmartCleanerAndBackupEngine(
                 File(appContext.cacheDir, "vault_playback"),
                 File(appContext.cacheDir, "encrypted_zips"),
                 File(appContext.cacheDir, "staged_downloads"),
+                File(appContext.cacheDir, "wifi_uploads"),
+                File(appContext.cacheDir, "remote_downloads"),
                 File(appContext.cacheDir, "editor_temp"),
                 File(appContext.cacheDir, "image_manager_disk_cache"),
                 File(appContext.cacheDir, "diagnostics"),
@@ -263,8 +267,8 @@ class SmartCleanerAndBackupEngine(
         if (clearGeneralCache) {
             val excludedNames = setOf(
                 "proxy_videos", "proxies", "vault_playback", "encrypted_zips",
-                "staged_downloads", "editor_temp", "image_manager_disk_cache",
-                "diagnostics", "backups"
+                "staged_downloads", "wifi_uploads", "remote_downloads", "editor_temp",
+                "image_manager_disk_cache", "diagnostics", "backups"
             )
             appContext.cacheDir.listFiles()
                 ?.filter { it.name !in excludedNames && !it.name.startsWith("zip_staging_") }
@@ -462,7 +466,9 @@ class SmartCleanerAndBackupEngine(
                 }
 
                 val safeOut = File(extractDir, BACKUP_JSON_ENTRY).canonicalFile
-                require(safeOut.toPath().startsWith(extractDir.canonicalFile.toPath())) { "مسار غير صالح" }
+                require(com.example.core.util.MediaCodecCompatUtils.isCanonicalChildOf(safeOut, extractDir)) {
+                    "مسار غير صالح"
+                }
                 zf.extractFile(targetHeader, extractDir.absolutePath, BACKUP_JSON_ENTRY)
 
                 val payload = json.decodeFromString<VidyohatekBackupPayload>(safeOut.readText(Charsets.UTF_8))

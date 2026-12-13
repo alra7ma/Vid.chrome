@@ -5,7 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.media.MediaMetadataRetriever
 import android.net.Uri
-import android.util.LruCache
+import com.example.core.util.ThumbnailBitmapPoolAndCache
 import androidx.palette.graphics.Palette
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -23,7 +23,7 @@ data class ExtractedPaletteSwatches(
 
 class FrameColorEngine(private val context: Context) {
 
-    private val scrubFrameCache = object : LruCache<String, Bitmap>(32) {}
+    private val scrubFrameCache = ThumbnailBitmapPoolAndCache.shared
 
     suspend fun extractFrame(
         uriString: String,
@@ -31,7 +31,7 @@ class FrameColorEngine(private val context: Context) {
         maxWidth: Int = 480
     ): Bitmap? = withContext(Dispatchers.IO) {
         val bucketMs = (positionMs / 1500L) * 1500L
-        val cacheKey = "${uriString}_${bucketMs}_$maxWidth"
+        val cacheKey = "scrub_${uriString}_${bucketMs}_$maxWidth"
         scrubFrameCache.get(cacheKey)?.let { return@withContext it }
 
         val retriever = MediaMetadataRetriever()
@@ -44,9 +44,7 @@ class FrameColorEngine(private val context: Context) {
             if (raw.width > maxWidth && maxWidth > 0) {
                 val ratio = maxWidth.toFloat() / raw.width.toFloat()
                 val targetH = (raw.height * ratio).toInt().coerceAtLeast(1)
-                val scaled = Bitmap.createScaledBitmap(raw, maxWidth, targetH, true)
-                if (scaled !== raw) raw.recycle()
-                scaled
+                scrubFrameCache.scaleIntoPooledBitmap(raw, maxWidth, targetH, recycleSource = true)
             } else {
                 raw
             }
@@ -88,7 +86,7 @@ class FrameColorEngine(private val context: Context) {
 
     companion object {
         fun toHex(colorInt: Int): String {
-            return String.format("#%02X%02X%02X", Color.red(colorInt), Color.green(colorInt), Color.blue(colorInt))
+            return String.format(java.util.Locale.US, "#%02X%02X%02X", Color.red(colorInt), Color.green(colorInt), Color.blue(colorInt))
         }
     }
 }

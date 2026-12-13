@@ -193,7 +193,7 @@ class AudiogramVideoGenerator(
                             aInfo.offset = 0
                             aInfo.size = sz
                             aInfo.presentationTimeUs = aExtractor.sampleTime
-                            aInfo.flags = aExtractor.sampleFlags
+                            aInfo.flags = com.example.core.util.MediaCodecCompatUtils.extractorSampleFlagsToCodecFlags(aExtractor.sampleFlags)
                             muxer.writeSampleData(aTrackMux, aBuf, aInfo)
                             aExtractor.advance()
                         }

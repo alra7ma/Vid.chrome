@@ -473,7 +473,7 @@ class VisualDiffAndOcrEngine(
         val rows = listOf(
             "اسم الملف: ${report.displayName}",
             "الأبعاد والدقة: ${report.effectiveWidth}×${report.effectiveHeight} (${report.rotationDegrees}°)",
-            "معدل الإطارات والمدة: ${String.format("%.2f", report.fps)} FPS • ${FormatUtils.formatDuration(report.durationMs)}",
+            "معدل الإطارات والمدة: ${String.format(java.util.Locale.US, "%.2f", report.fps)} FPS • ${FormatUtils.formatDuration(report.durationMs)}",
             "الترميز (فيديو / صوت): ${report.videoCodec} / ${report.audioCodec}",
             "معدل البت والحجم: ${report.videoBitrateBps / 1000} kbps • ${FormatUtils.formatBytes(report.sizeBytes)}",
             "بصمة التكامل SHA-256: ${report.sha256Hex.take(40)}...",
@@ -580,7 +580,7 @@ class VisualDiffAndOcrEngine(
         }
         canvas.drawText("Vidyohatek Contact Sheet • ${report.displayName}", 20f, 38f, headPaint)
         canvas.drawText(
-            "${report.effectiveWidth}x${report.effectiveHeight} | ${String.format("%.1f", report.fps)}fps | ${report.videoCodec} | SHA256:${report.sha256Hex.take(16)}",
+            "${report.effectiveWidth}x${report.effectiveHeight} | ${String.format(java.util.Locale.US, "%.1f", report.fps)}fps | ${report.videoCodec} | SHA256:${report.sha256Hex.take(16)}",
             20f,
             70f,
             subPaint
@@ -746,14 +746,15 @@ class VisualDiffAndOcrEngine(
                 </div>
                 """.trimIndent()
             }
-            val safeOcr = ocrText.trim().replace("<", "&lt;").replace(">", "&gt;").replace("\n", "<br/>")
+            val safeOcr = ocrText.trim().replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("\n", "<br/>")
+            val safeName = report.displayName.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
             return """
 <!DOCTYPE html>
 <html dir="rtl" lang="ar">
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
-<title>ألبوم فيديوهاتك — ${report.displayName}</title>
+<title>ألبوم فيديوهاتك — $safeName</title>
 <style>
   body{font-family:system-ui,-apple-system,sans-serif;background:#0b0f17;color:#f1f5f9;margin:0;padding:24px;}
   .wrap{max-width:1100px;margin:0 auto;}
@@ -770,9 +771,9 @@ class VisualDiffAndOcrEngine(
 <body>
 <div class="wrap">
   <div class="hero">
-    <h1>ألبوم فحص الفيديو: ${report.displayName}</h1>
+    <h1>ألبوم فحص الفيديو: $safeName</h1>
     <div class="meta">
-      Resolution: ${report.effectiveWidth}x${report.effectiveHeight} | FPS: ${String.format("%.2f", report.fps)} | Video: ${report.videoCodec} | Audio: ${report.audioCodec}<br/>
+      Resolution: ${report.effectiveWidth}x${report.effectiveHeight} | FPS: ${String.format(java.util.Locale.US, "%.2f", report.fps)} | Video: ${report.videoCodec} | Audio: ${report.audioCodec}<br/>
       Duration: ${FormatUtils.formatDuration(report.durationMs)} | Size: ${FormatUtils.formatBytes(report.sizeBytes)}<br/>
       SHA-256: ${report.sha256Hex}
     </div>
@@ -791,7 +792,7 @@ class VisualDiffAndOcrEngine(
             val m = (totalSec % 3600L) / 60L
             val s = totalSec % 60L
             val remMs = ms % 1000L
-            return String.format("%02d:%02d:%02d.%03d", h, m, s, remMs)
+            return String.format(java.util.Locale.US, "%02d:%02d:%02d.%03d", h, m, s, remMs)
         }
     }
 }

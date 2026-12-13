@@ -15,6 +15,9 @@ import android.os.Environment
 import android.provider.MediaStore
 import androidx.annotation.OptIn
 import androidx.documentfile.provider.DocumentFile
+import com.example.core.util.MediaEdgeCaseGuards
+import com.example.core.util.StorageCheckResult
+import com.example.core.util.StoragePreflightGuard
 import androidx.media3.common.C
 import androidx.media3.common.Effect
 import androidx.media3.common.MediaItem
@@ -147,7 +150,7 @@ class Media3VideoEditorEngine(
                     bufferInfo.offset = 0
                     bufferInfo.size = sampleSize
                     bufferInfo.presentationTimeUs = (sampleTimeUs - firstSampleUs).coerceAtLeast(0L)
-                    bufferInfo.flags = extractor.sampleFlags
+                    bufferInfo.flags = com.example.core.util.MediaCodecCompatUtils.extractorSampleFlagsToCodecFlags(extractor.sampleFlags)
                     muxer.writeSampleData(dstTrack, buffer, bufferInfo)
                 }
                 extractor.advance()
@@ -232,6 +235,25 @@ class Media3VideoEditorEngine(
     ): ClipExportResult {
         if (project.clips.isEmpty()) {
             return ClipExportResult(false, errorMessage = "الخط الزمني فارغ — أضف فيديو أولاً")
+        }
+        val estimatedInputBytes = project.clips
+            .filterNot { it.isProcedural }
+            .sumOf { StoragePreflightGuard.estimateInputSizeBytes(context, it.sourceUri) }
+        val spaceCheck = StoragePreflightGuard.checkSpace(
+            targetDir = context.cacheDir,
+            estimatedOutputBytes = estimatedInputBytes.coerceAtLeast(32L * 1024L * 1024L),
+            minSafetyMarginMb = 64
+        )
+        if (spaceCheck is StorageCheckResult.Insufficient) {
+            return ClipExportResult(false, errorMessage = spaceCheck.messageAr)
+        }
+        val unreadableClip = project.clips.firstOrNull { clip ->
+            !clip.isProcedural && MediaEdgeCaseGuards.validateReadableMediaUri(context, clip.sourceUri).isFailure
+        }
+        if (unreadableClip != null) {
+            val err = MediaEdgeCaseGuards.validateReadableMediaUri(context, unreadableClip.sourceUri)
+                .exceptionOrNull()?.localizedMessage ?: "تعذر قراءة أحد مقاطع المشروع"
+            return ClipExportResult(false, errorMessage = err)
         }
 
         val tempDir = File(context.cacheDir, "editor_work_${System.currentTimeMillis()}").apply { mkdirs() }

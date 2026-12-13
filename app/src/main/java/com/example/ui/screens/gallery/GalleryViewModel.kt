@@ -1,9 +1,12 @@
 package com.example.ui.screens.gallery
 
 import android.net.Uri
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.CreationExtras
 import com.example.data.local.db.VideoBookmarkEntity
 import com.example.data.local.prefs.UserSettings
 import com.example.data.repository.MediaRepository
@@ -42,12 +45,13 @@ data class GalleryUiState(
 
 class GalleryViewModel(
     private val mediaRepository: MediaRepository,
-    private val studioRepository: StudioRepository
+    private val studioRepository: StudioRepository,
+    private val savedStateHandle: SavedStateHandle = SavedStateHandle()
 ) : ViewModel() {
 
-    private val filterFlow = MutableStateFlow(GalleryFilter())
+    private val filterFlow = MutableStateFlow(restoreFilterFromSavedState(savedStateHandle))
     private val isLoading = MutableStateFlow(false)
-    private val selectedVideoUri = MutableStateFlow<String?>(null)
+    private val selectedVideoUri = MutableStateFlow<String?>(savedStateHandle[KEY_SELECTED_URI])
     private val feedbackMessage = MutableStateFlow<String?>(null)
 
     val uiState: StateFlow<GalleryUiState> = combine(
@@ -101,7 +105,7 @@ class GalleryViewModel(
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = GalleryUiState()
+        initialValue = GalleryUiState(filter = filterFlow.value)
     )
 
     init {
@@ -143,23 +147,43 @@ class GalleryViewModel(
         }
     }
 
-    fun updateQuery(query: String) = filterFlow.update { it.copy(query = query) }
-    fun selectAlbum(album: SmartAlbumType) = filterFlow.update { it.copy(selectedAlbum = album) }
-    fun selectFormat(format: String) = filterFlow.update { it.copy(formatFilter = format) }
-    fun selectResolution(res: ResolutionFilter) = filterFlow.update { it.copy(resolutionFilter = res) }
-    fun selectOrientation(ori: OrientationFilter) = filterFlow.update { it.copy(orientationFilter = ori) }
-    fun selectDuration(dur: DurationFilter) = filterFlow.update { it.copy(durationFilter = dur) }
-    fun toggle60FpsOnly() = filterFlow.update { it.copy(only60Fps = !it.only60Fps) }
-    fun selectMinSizeMb(mb: Int) = filterFlow.update { it.copy(minSizeMb = mb) }
-    fun selectTag(tag: String) = filterFlow.update { it.copy(selectedTag = if (it.selectedTag == tag) "" else tag) }
-    fun selectSort(sort: SortOption) = filterFlow.update { it.copy(sortOption = sort) }
+    fun updateQuery(query: String) = updateSavedFilter { copy(query = query) }
+    fun selectAlbum(album: SmartAlbumType) = updateSavedFilter { copy(selectedAlbum = album) }
+    fun selectFormat(format: String) = updateSavedFilter { copy(formatFilter = format) }
+    fun selectResolution(res: ResolutionFilter) = updateSavedFilter { copy(resolutionFilter = res) }
+    fun selectOrientation(ori: OrientationFilter) = updateSavedFilter { copy(orientationFilter = ori) }
+    fun selectDuration(dur: DurationFilter) = updateSavedFilter { copy(durationFilter = dur) }
+    fun toggle60FpsOnly() = updateSavedFilter { copy(only60Fps = !only60Fps) }
+    fun selectMinSizeMb(mb: Int) = updateSavedFilter { copy(minSizeMb = mb) }
+    fun selectTag(tag: String) = updateSavedFilter { copy(selectedTag = if (selectedTag == tag) "" else tag) }
+    fun selectSort(sort: SortOption) = updateSavedFilter { copy(sortOption = sort) }
 
     fun resetFilters() {
-        filterFlow.value = GalleryFilter()
+        updateSavedFilter { GalleryFilter() }
+    }
+
+    private inline fun updateSavedFilter(transform: GalleryFilter.() -> GalleryFilter) {
+        val next = filterFlow.value.transform()
+        filterFlow.value = next
+        persistFilterToSavedState(next)
+    }
+
+    private fun persistFilterToSavedState(filter: GalleryFilter) {
+        savedStateHandle[KEY_QUERY] = filter.query
+        savedStateHandle[KEY_ALBUM] = filter.selectedAlbum.name
+        savedStateHandle[KEY_FORMAT] = filter.formatFilter
+        savedStateHandle[KEY_RES] = filter.resolutionFilter.name
+        savedStateHandle[KEY_ORI] = filter.orientationFilter.name
+        savedStateHandle[KEY_DUR] = filter.durationFilter.name
+        savedStateHandle[KEY_60FPS] = filter.only60Fps
+        savedStateHandle[KEY_MIN_MB] = filter.minSizeMb
+        savedStateHandle[KEY_TAG] = filter.selectedTag
+        savedStateHandle[KEY_SORT] = filter.sortOption.name
     }
 
     fun openVideoDetail(video: VideoItem) {
         selectedVideoUri.value = video.uriString
+        savedStateHandle[KEY_SELECTED_URI] = video.uriString
         viewModelScope.launch {
             mediaRepository.enrichVideoMetadata(video)
         }
@@ -167,6 +191,7 @@ class GalleryViewModel(
 
     fun closeVideoDetail() {
         selectedVideoUri.value = null
+        savedStateHandle[KEY_SELECTED_URI] = null
     }
 
     fun toggleFavorite(video: VideoItem) {
@@ -210,7 +235,56 @@ class GalleryViewModel(
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return GalleryViewModel(mediaRepository, studioRepository) as T
+            return GalleryViewModel(mediaRepository, studioRepository, SavedStateHandle()) as T
+        }
+
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
+            return GalleryViewModel(mediaRepository, studioRepository, extras.createSavedStateHandle()) as T
+        }
+    }
+
+    companion object {
+        private const val KEY_QUERY = "gallery_query"
+        private const val KEY_ALBUM = "gallery_album"
+        private const val KEY_FORMAT = "gallery_format"
+        private const val KEY_RES = "gallery_res"
+        private const val KEY_ORI = "gallery_ori"
+        private const val KEY_DUR = "gallery_dur"
+        private const val KEY_60FPS = "gallery_60fps"
+        private const val KEY_MIN_MB = "gallery_min_mb"
+        private const val KEY_TAG = "gallery_tag"
+        private const val KEY_SORT = "gallery_sort"
+        private const val KEY_SELECTED_URI = "gallery_selected_uri"
+
+        private fun restoreFilterFromSavedState(handle: SavedStateHandle): GalleryFilter {
+            val album = handle.get<String>(KEY_ALBUM)?.let { name ->
+                SmartAlbumType.entries.firstOrNull { it.name == name }
+            } ?: SmartAlbumType.ALL
+            val res = handle.get<String>(KEY_RES)?.let { name ->
+                ResolutionFilter.entries.firstOrNull { it.name == name }
+            } ?: ResolutionFilter.ALL
+            val ori = handle.get<String>(KEY_ORI)?.let { name ->
+                OrientationFilter.entries.firstOrNull { it.name == name }
+            } ?: OrientationFilter.ALL
+            val dur = handle.get<String>(KEY_DUR)?.let { name ->
+                DurationFilter.entries.firstOrNull { it.name == name }
+            } ?: DurationFilter.ALL
+            val sort = handle.get<String>(KEY_SORT)?.let { name ->
+                SortOption.entries.firstOrNull { it.name == name }
+            } ?: SortOption.DATE_DESC
+            return GalleryFilter(
+                query = handle[KEY_QUERY] ?: "",
+                selectedAlbum = album,
+                formatFilter = handle[KEY_FORMAT] ?: "الكل",
+                resolutionFilter = res,
+                orientationFilter = ori,
+                durationFilter = dur,
+                only60Fps = handle[KEY_60FPS] ?: false,
+                minSizeMb = handle[KEY_MIN_MB] ?: 0,
+                selectedTag = handle[KEY_TAG] ?: "",
+                sortOption = sort
+            )
         }
     }
 }

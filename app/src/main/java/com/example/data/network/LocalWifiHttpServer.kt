@@ -105,16 +105,17 @@ class LocalWifiHttpServer(
 
     fun enqueueRemoteDownload(url: String, customTitle: String = "") {
         val cleanedUrl = url.trim()
-        if (cleanedUrl.isBlank()) return
+        if (!isAllowedRemoteDownloadUrl(cleanedUrl)) return
         onRemoteEnqueue?.let { delegate ->
             delegate(cleanedUrl, customTitle)
             return
         }
         scope.launch {
-            val guessedTitle = customTitle.ifBlank {
+            val rawGuess = customTitle.ifBlank {
                 Uri.parse(cleanedUrl).lastPathSegment?.takeIf { it.isNotBlank() }
                     ?: "remote_video_${System.currentTimeMillis()}.mp4"
             }
+            val guessedTitle = sanitizeTransferFileName(rawGuess)
             val rowId = downloadHistoryDao.insert(
                 DownloadHistoryEntity(
                     title = guessedTitle,
@@ -131,6 +132,10 @@ class LocalWifiHttpServer(
                 indeterminate = false
             )
 
+            val downloadDir = File(context.cacheDir, "remote_downloads").apply { mkdirs() }
+            val safeName = if (guessedTitle.contains('.')) guessedTitle else "$guessedTitle.mp4"
+            val temp = resolveConfinedTransferFile(downloadDir, "dl_${rowId}_$safeName")
+
             runCatching {
                 val conn = (URL(cleanedUrl).openConnection() as HttpURLConnection).apply {
                     connectTimeout = 15_000
@@ -139,8 +144,6 @@ class LocalWifiHttpServer(
                 }
                 conn.connect()
                 val totalLen = conn.contentLengthLong.coerceAtLeast(0L)
-                val safeName = if (guessedTitle.contains('.')) guessedTitle else "$guessedTitle.mp4"
-                val temp = File(context.cacheDir, "dl_${rowId}_$safeName")
                 var downloaded = 0L
 
                 conn.inputStream.use { input ->
@@ -179,6 +182,7 @@ class LocalWifiHttpServer(
                 )
                 if (savedUri != null) mediaRepository.refreshVideos()
             }.onFailure { err ->
+                runCatching { temp.delete() }
                 downloadHistoryDao.updateDownloadResult(rowId, "FAILED", "", 0L)
                 taskCenterManager.finishTask(
                     id = taskId,
@@ -276,7 +280,7 @@ class LocalWifiHttpServer(
                     streamVideoUri(uriStr, isDownload, headers["range"], out)
                 }
                 method == "POST" && path == "/api/remote-download" -> {
-                    val len = headers["content-length"]?.toIntOrNull() ?: 0
+                    val len = (headers["content-length"]?.toIntOrNull() ?: 0).coerceIn(0, MAX_CONTROL_BODY_BYTES)
                     val bodyBytes = readFixedBytes(input, len)
                     val bodyStr = bodyBytes.toString(Charsets.UTF_8)
                     val (urlVal, titleVal) = runCatching {
@@ -287,14 +291,28 @@ class LocalWifiHttpServer(
                         URLDecoder.decode(q["url"].orEmpty(), "UTF-8") to
                             URLDecoder.decode(q["title"].orEmpty(), "UTF-8")
                     }
-                    if (urlVal.isNotBlank()) {
-                        enqueueRemoteDownload(urlVal, titleVal)
+                    val trimmedUrl = urlVal.trim()
+                    if (isAllowedRemoteDownloadUrl(trimmedUrl)) {
+                        enqueueRemoteDownload(trimmedUrl, titleVal)
                         _state.value = _state.value.copy(
-                            lastClientEvent = "تم استلام رابط تنزيل عن بُعد: $urlVal"
+                            lastClientEvent = "تم استلام رابط تنزيل عن بُعد: $trimmedUrl"
                         )
-                        sendJson(out, """{"ok":true,"message":"تمت الإضافة إلى طابور التنزيل"}""")
+                        sendJson(
+                            out,
+                            JSONObject().apply {
+                                put("ok", true)
+                                put("message", "تمت الإضافة إلى طابور التنزيل")
+                            }.toString()
+                        )
                     } else {
-                        sendJson(out, """{"ok":false,"message":"الرابط غير صالح"}""", 400)
+                        sendJson(
+                            out,
+                            JSONObject().apply {
+                                put("ok", false)
+                                put("message", "الرابط غير صالح (يُسمح بروابط http/https فقط)")
+                            }.toString(),
+                            400
+                        )
                     }
                 }
                 method == "POST" && path == "/upload" -> {
@@ -322,16 +340,18 @@ class LocalWifiHttpServer(
             sendJson(out, """{"ok":false,"error":"Empty upload"}""", 400)
             return
         }
+        val safeFileName = sanitizeTransferFileName(fileName)
         val taskId = "upload_${System.currentTimeMillis()}"
         taskCenterManager.startTask(
             id = taskId,
-            title = "استقبال ملف عبر Wi-Fi: $fileName",
+            title = "استقبال ملف عبر Wi-Fi: $safeFileName",
             detail = "جاري نقل الملف من المتصفح...",
             category = TaskCategory.WIFI_TRANSFER,
             indeterminate = false
         )
 
-        val temp = File(context.cacheDir, "up_${System.currentTimeMillis()}_$fileName")
+        val uploadDir = File(context.cacheDir, "wifi_uploads").apply { mkdirs() }
+        val temp = resolveConfinedTransferFile(uploadDir, "up_${System.currentTimeMillis()}_$safeFileName")
         var remaining = contentLength
         var received = 0L
 
@@ -352,31 +372,37 @@ class LocalWifiHttpServer(
                     )
                 }
             }
-            val saved = saveFileToDownloadsOrMovies(temp, fileName, "video/mp4")
+            val saved = saveFileToDownloadsOrMovies(temp, safeFileName, "video/mp4")
             temp.delete()
             taskCenterManager.finishTask(
                 id = taskId,
                 taskType = "WIFI_UPLOAD",
-                title = "استقبال لاسلكي: $fileName",
+                title = "استقبال لاسلكي: $safeFileName",
                 detail = "تم حفظ الملف (${received / 1024} KB) في الجهاز.",
                 success = saved != null
             )
             if (saved != null) {
                 _state.value = _state.value.copy(
                     uploadedCount = _state.value.uploadedCount + 1,
-                    lastClientEvent = "تم رفع ملف جديد: $fileName"
+                    lastClientEvent = "تم رفع ملف جديد: $safeFileName"
                 )
                 mediaRepository.refreshVideos()
-                sendJson(out, """{"ok":true,"savedUri":"$saved"}""")
+                sendJson(
+                    out,
+                    JSONObject().apply {
+                        put("ok", true)
+                        put("savedUri", saved)
+                    }.toString()
+                )
             } else {
                 sendJson(out, """{"ok":false,"error":"Failed to save"}""", 500)
             }
         }.onFailure { err ->
-            temp.delete()
+            runCatching { temp.delete() }
             taskCenterManager.finishTask(
                 id = taskId,
                 taskType = "WIFI_UPLOAD",
-                title = "فشل استقبال: $fileName",
+                title = "فشل استقبال: $safeFileName",
                 detail = err.localizedMessage ?: "خطأ في النقل",
                 success = false
             )
@@ -384,61 +410,74 @@ class LocalWifiHttpServer(
         }
     }
 
-    private fun streamVideoUri(
+    private suspend fun streamVideoUri(
         uriString: String,
         asAttachment: Boolean,
         rangeHeader: String?,
         out: OutputStream
     ) {
-        val uri = Uri.parse(uriString)
+        val uri = runCatching { Uri.parse(uriString) }.getOrNull()
+        if (uri == null) {
+            sendText(out, 400, "Invalid video URI")
+            return
+        }
+        val detectedMime = runCatching { context.contentResolver.getType(uri) }.getOrNull()
+        val isIndexed = runCatching {
+            mediaRepository.indexedVideos.first().any { it.uriString == uriString }
+        }.getOrDefault(false)
+        if (!isAllowedStreamUri(context.packageName, uri, detectedMime, isIndexed)) {
+            sendText(out, 403, "Forbidden stream target")
+            return
+        }
+
         val pfd = runCatching { context.contentResolver.openFileDescriptor(uri, "r") }.getOrNull()
-        val mime = context.contentResolver.getType(uri) ?: "video/mp4"
+        val mime = detectedMime ?: "video/mp4"
 
         if (pfd == null) {
             sendText(out, 404, "Video not accessible")
             return
         }
 
-        pfd.use { fd ->
-            val totalSize = fd.statSize
-            val fis = android.os.ParcelFileDescriptor.AutoCloseInputStream(
-                context.contentResolver.openFileDescriptor(uri, "r")
-            )
-            fis.use { stream ->
-                if (totalSize > 0 && rangeHeader != null && rangeHeader.startsWith("bytes=")) {
-                    val rangeSpec = rangeHeader.removePrefix("bytes=").split("-")
-                    val start = rangeSpec.getOrNull(0)?.toLongOrNull() ?: 0L
-                    val end = rangeSpec.getOrNull(1)?.toLongOrNull()?.coerceAtMost(totalSize - 1)
-                        ?: (totalSize - 1)
-                    val len = (end - start + 1).coerceAtLeast(0L)
+        val totalSize = pfd.statSize
+        android.os.ParcelFileDescriptor.AutoCloseInputStream(pfd).use { stream ->
+            if (totalSize > 0 && rangeHeader != null && rangeHeader.startsWith("bytes=")) {
+                val rangeSpec = rangeHeader.removePrefix("bytes=").split("-")
+                val start = (rangeSpec.getOrNull(0)?.toLongOrNull() ?: 0L).coerceIn(0L, totalSize - 1)
+                val end = (rangeSpec.getOrNull(1)?.toLongOrNull() ?: (totalSize - 1))
+                    .coerceIn(start, totalSize - 1)
+                val len = (end - start + 1).coerceAtLeast(0L)
 
-                    stream.skip(start)
-                    val header = buildString {
-                        append("HTTP/1.1 206 Partial Content\r\n")
-                        append("Content-Type: $mime\r\n")
-                        append("Accept-Ranges: bytes\r\n")
-                        append("Content-Range: bytes $start-$end/$totalSize\r\n")
-                        append("Content-Length: $len\r\n")
-                        append("Connection: close\r\n\r\n")
-                    }
-                    out.write(header.toByteArray(Charsets.US_ASCII))
-                    copyFixed(stream, out, len)
-                } else {
-                    val header = buildString {
-                        append("HTTP/1.1 200 OK\r\n")
-                        append("Content-Type: $mime\r\n")
-                        append("Accept-Ranges: bytes\r\n")
-                        if (totalSize > 0) append("Content-Length: $totalSize\r\n")
-                        if (asAttachment) {
-                            append("Content-Disposition: attachment; filename=\"video_${System.currentTimeMillis()}.mp4\"\r\n")
-                        }
-                        append("Connection: close\r\n\r\n")
-                    }
-                    out.write(header.toByteArray(Charsets.US_ASCII))
-                    stream.copyTo(out, 16 * 1024)
+                var toSkip = start
+                while (toSkip > 0L) {
+                    val skipped = stream.skip(toSkip)
+                    if (skipped <= 0L) break
+                    toSkip -= skipped
                 }
-                out.flush()
+                val header = buildString {
+                    append("HTTP/1.1 206 Partial Content\r\n")
+                    append("Content-Type: $mime\r\n")
+                    append("Accept-Ranges: bytes\r\n")
+                    append("Content-Range: bytes $start-$end/$totalSize\r\n")
+                    append("Content-Length: $len\r\n")
+                    append("Connection: close\r\n\r\n")
+                }
+                out.write(header.toByteArray(Charsets.US_ASCII))
+                copyFixed(stream, out, len)
+            } else {
+                val header = buildString {
+                    append("HTTP/1.1 200 OK\r\n")
+                    append("Content-Type: $mime\r\n")
+                    append("Accept-Ranges: bytes\r\n")
+                    if (totalSize > 0) append("Content-Length: $totalSize\r\n")
+                    if (asAttachment) {
+                        append("Content-Disposition: attachment; filename=\"video_${System.currentTimeMillis()}.mp4\"\r\n")
+                    }
+                    append("Connection: close\r\n\r\n")
+                }
+                out.write(header.toByteArray(Charsets.US_ASCII))
+                stream.copyTo(out, 16 * 1024)
             }
+            out.flush()
         }
     }
 
@@ -580,14 +619,19 @@ class LocalWifiHttpServer(
   </div>
 </div>
 <script>
+function esc(s){
+  return String(s==null?'':s).replace(/[&<>"']/g,function(c){
+    return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c];
+  });
+}
 async function loadData(){
   const vRes=await fetch('/api/videos'); const videos=await vRes.json();
   document.getElementById('videos').innerHTML=videos.map(function(v){
-    return '<div class="item"><div><b>'+v.title+'</b></div><div dir="ltr">'+(v.sizeBytes/1048576).toFixed(1)+' MB • '+v.format+'</div><div style="margin-top:8px"><a href="'+v.streamUrl+'&download=1">تنزيل</a> • <a href="'+v.streamUrl+'" target="_blank">تشغيل</a></div></div>';
+    return '<div class="item"><div><b>'+esc(v.title)+'</b></div><div dir="ltr">'+(Number(v.sizeBytes||0)/1048576).toFixed(1)+' MB • '+esc(v.format)+'</div><div style="margin-top:8px"><a href="'+esc(v.streamUrl)+'&download=1">تنزيل</a> • <a href="'+esc(v.streamUrl)+'" target="_blank" rel="noopener">تشغيل</a></div></div>';
   }).join('') || 'لا توجد فيديوهات مفهرسة';
   const pRes=await fetch('/api/projects'); const projects=await pRes.json();
   document.getElementById('projects').innerHTML=projects.map(function(p){
-    return '<div class="item"><b>'+p.title+'</b><div dir="ltr">'+p.aspectRatio+' • '+p.status+'</div></div>';
+    return '<div class="item"><b>'+esc(p.title)+'</b><div dir="ltr">'+esc(p.aspectRatio)+' • '+esc(p.status)+'</div></div>';
   }).join('') || 'لا توجد مسودات';
 }
 async function sendRemoteDownload(){
@@ -615,6 +659,53 @@ loadData();
     """.trimIndent()
 
     companion object {
+        private const val MAX_CONTROL_BODY_BYTES = 65_536
+
+        fun sanitizeTransferFileName(raw: String): String {
+            val leaf = File(raw).name.trim()
+            val cleaned = leaf.replace(Regex("[^a-zA-Z0-9._\\-\\u0600-\\u06FF ]"), "_")
+                .trim('.')
+            return cleaned.ifBlank { "wifi_transfer_${System.currentTimeMillis()}.mp4" }.take(96)
+        }
+
+        fun resolveConfinedTransferFile(baseDir: File, fileName: String): File {
+            val safeLeaf = sanitizeTransferFileName(fileName)
+            val candidate = File(baseDir, safeLeaf).canonicalFile
+            require(com.example.core.util.MediaCodecCompatUtils.isCanonicalChildOf(candidate, baseDir)) {
+                "مسار ملف غير مسموح"
+            }
+            return candidate
+        }
+
+        fun isAllowedRemoteDownloadUrl(rawUrl: String): Boolean {
+            val trimmed = rawUrl.trim()
+            if (trimmed.isBlank()) return false
+            return runCatching {
+                val parsed = URL(trimmed)
+                val protocol = parsed.protocol.lowercase()
+                (protocol == "http" || protocol == "https") && !parsed.host.isNullOrBlank()
+            }.getOrDefault(false)
+        }
+
+        fun isAllowedStreamUri(
+            packageName: String,
+            uri: Uri,
+            mimeType: String?,
+            isIndexedVideo: Boolean
+        ): Boolean {
+            if (!uri.scheme.equals("content", ignoreCase = true)) return false
+            val authority = uri.authority.orEmpty()
+            if (authority.isBlank()) return false
+            if (authority.equals("$packageName.fileprovider", ignoreCase = true)) return false
+            val raw = uri.toString().lowercase()
+            if (raw.contains("private_vault") || raw.contains("vault_playback") || raw.contains(".vault_local_master_key")) {
+                return false
+            }
+            if (isIndexedVideo) return true
+            val cleanMime = mimeType.orEmpty().lowercase()
+            return cleanMime.startsWith("video/") || cleanMime.startsWith("audio/")
+        }
+
         fun resolveLocalWifiIpAddress(): String {
             return runCatching {
                 val interfaces = NetworkInterface.getNetworkInterfaces().toList()

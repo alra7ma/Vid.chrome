@@ -21,6 +21,9 @@ import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
 import androidx.media3.transformer.VideoEncoderSettings
+import com.example.core.util.MediaEdgeCaseGuards
+import com.example.core.util.StorageCheckResult
+import com.example.core.util.StoragePreflightGuard
 import com.example.data.editor.EditorAspectRatio
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -142,6 +145,10 @@ class SmartCompressorEngine(
         saveFolderUri: String = "",
         onProgress: (Int) -> Unit = {}
     ): Result<LosslessOperationOutput> {
+        val uriCheck = MediaEdgeCaseGuards.validateReadableMediaUri(context, sourceUriString)
+        if (uriCheck.isFailure) {
+            return Result.failure(uriCheck.exceptionOrNull() ?: IllegalArgumentException("ملف الفيديو غير قابل للقراءة"))
+        }
         val probe = withContext(Dispatchers.IO) { probeVideoSummary(sourceUriString) }
         val plan = CompressionEstimator.estimatePlan(
             durationMs = probe.durationMs,
@@ -151,6 +158,14 @@ class SmartCompressorEngine(
             manualVideoBitrateKbps = manualVideoBitrateKbps,
             targetFileSizeMb = targetFileSizeMb
         )
+        val spaceCheck = StoragePreflightGuard.checkSpace(
+            targetDir = context.cacheDir,
+            estimatedOutputBytes = plan.estimatedSizeBytes,
+            minSafetyMarginMb = 48
+        )
+        if (spaceCheck is StorageCheckResult.Insufficient) {
+            return Result.failure(IllegalStateException(spaceCheck.messageAr))
+        }
 
         val workDir = File(context.cacheDir, "comp_${System.currentTimeMillis()}").apply { mkdirs() }
         val outName = "Compressed_${codec.extTag()}_${System.currentTimeMillis()}.mp4"
@@ -219,6 +234,14 @@ class SmartCompressorEngine(
     ): Result<LosslessOperationOutput> {
         if (sourceUris.isEmpty() || aspects.isEmpty()) {
             return Result.failure(IllegalArgumentException("اختر فيديو ومقاساً واحداً على الأقل"))
+        }
+        val spaceCheck = StoragePreflightGuard.checkSpace(
+            targetDir = context.cacheDir,
+            estimatedOutputBytes = (sourceUris.size * aspects.size * 20L * 1024L * 1024L),
+            minSafetyMarginMb = 64
+        )
+        if (spaceCheck is StorageCheckResult.Insufficient) {
+            return Result.failure(IllegalStateException(spaceCheck.messageAr))
         }
         val total = sourceUris.size * aspects.size
         var done = 0

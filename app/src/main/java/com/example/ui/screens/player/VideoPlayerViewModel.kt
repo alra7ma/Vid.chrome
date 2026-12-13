@@ -5,17 +5,21 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
+import androidx.annotation.OptIn
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import com.example.core.util.MediaEdgeCaseGuards
 import com.example.data.local.db.AbLoopBookmarkDao
 import com.example.data.local.db.AbLoopBookmarkEntity
 import com.example.data.local.db.PlaybackProgressDao
@@ -161,9 +165,27 @@ class VideoPlayerViewModel(
             _uiState.update { it.copy(audioTracks = options) }
         }
 
+        @OptIn(UnstableApi::class)
         override fun onAudioSessionIdChanged(audioSessionId: Int) {
             val fx = audioFxController.attachToSession(audioSessionId)
             _uiState.update { it.copy(audioFxState = fx) }
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            val msg = when (error.errorCode) {
+                PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+                PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ->
+                    "تعذر التشغيل بسبب انقطاع الاتصال بالشبكة"
+                PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND,
+                PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS ->
+                    "تعذر العثور على ملف الفيديو أو مصدره غير متاح"
+                PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
+                PlaybackException.ERROR_CODE_DECODING_FAILED,
+                PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED ->
+                    "تعذر فك ترميز الفيديو — قد يكون الملف تالفاً أو غير مدعوم"
+                else -> "تعذر تشغيل الفيديو: ${error.localizedMessage ?: "خطأ غير متوقع"}"
+            }
+            _uiState.update { it.copy(isPlaying = false, statusMessage = msg) }
         }
     }
 
@@ -172,7 +194,22 @@ class VideoPlayerViewModel(
         startPositionTicker()
     }
 
+    @OptIn(UnstableApi::class)
     fun loadVideo(initialUri: String, initialTitle: String) {
+        if (initialUri.isBlank()) {
+            _uiState.update { it.copy(statusMessage = "لم يتم تحديد مسار فيديو للتشغيل") }
+            return
+        }
+        val scheme = Uri.parse(initialUri).scheme.orEmpty().lowercase()
+        if (scheme == "file" || scheme == "content" || scheme.isEmpty()) {
+            val check = MediaEdgeCaseGuards.validateReadableMediaUri(context, initialUri)
+            if (check.isFailure) {
+                _uiState.update {
+                    it.copy(statusMessage = check.exceptionOrNull()?.message ?: "تعذر قراءة ملف الفيديو")
+                }
+                return
+            }
+        }
         viewModelScope.launch {
             val library = mediaRepository.indexedVideos.first()
             val playlist = if (library.any { it.uriString == initialUri }) {
@@ -381,6 +418,7 @@ class VideoPlayerViewModel(
         _uiState.update { it.copy(playbackSpeed = safe) }
     }
 
+    @OptIn(UnstableApi::class)
     fun toggleSkipSilence() {
         val next = !_uiState.value.skipSilenceEnabled
         exoPlayer.skipSilenceEnabled = next
@@ -844,6 +882,10 @@ class VideoPlayerViewModel(
                 )
             }
         }
+        scrubJob?.cancel()
+        sleepTimerJob?.cancel()
+        bookmarkObserverJob?.cancel()
+        _uiState.update { it.copy(scrubPreviewBitmap = null, eyedropperBitmap = null) }
         exoPlayer.removeListener(playerListener)
         audioFxController.release()
         super.onCleared()

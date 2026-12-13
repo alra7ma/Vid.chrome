@@ -2,9 +2,12 @@ package com.example.ui.screens.stage9
 
 import android.content.Context
 import android.graphics.Bitmap
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.CreationExtras
 import com.example.data.local.prefs.UserSettings
 import com.example.data.repository.StudioRepository
 import com.example.data.stage8.LosslessOperationOutput
@@ -60,22 +63,35 @@ class VideoDoctorViewModel(
     private val studioRepository: StudioRepository,
     private val doctorEngine: VideoDoctorAndComplianceEngine,
     private val diffOcrEngine: VisualDiffAndOcrEngine,
-    private val taskCenterManager: TaskCenterManager
+    private val taskCenterManager: TaskCenterManager,
+    private val savedStateHandle: SavedStateHandle = SavedStateHandle()
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(VideoDoctorUiState())
+    private val _uiState = MutableStateFlow(restoreState(savedStateHandle))
     val uiState: StateFlow<VideoDoctorUiState> = _uiState.asStateFlow()
 
+    init {
+        val restoredPrimary = _uiState.value.primaryVideoUri
+        if (restoredPrimary.isNotBlank()) {
+            setPrimaryVideo(restoredPrimary, _uiState.value.primaryVideoTitle)
+        }
+    }
+
     fun selectTab(index: Int) {
-        _uiState.update { it.copy(selectedTab = index.coerceIn(0, 2)) }
+        val safe = index.coerceIn(0, 2)
+        _uiState.update { it.copy(selectedTab = safe) }
+        savedStateHandle[KEY_TAB] = safe
     }
 
     fun setPrimaryVideo(uriString: String, titleHint: String = "") {
         if (uriString.isBlank()) return
+        val resolvedTitle = titleHint.ifBlank { "فيديو محدد" }
+        savedStateHandle[KEY_PRIMARY_URI] = uriString
+        savedStateHandle[KEY_PRIMARY_TITLE] = resolvedTitle
         _uiState.update {
             it.copy(
                 primaryVideoUri = uriString,
-                primaryVideoTitle = titleHint.ifBlank { "فيديو محدد" },
+                primaryVideoTitle = resolvedTitle,
                 publishKitTitle = titleHint.ifBlank { "فيديو_فيديوهاتك" }.substringBeforeLast('.'),
                 isBusy = true,
                 busyLabel = "جاري فحص المواصفات وسلامة التغليف وSHA-256..."
@@ -118,6 +134,7 @@ class VideoDoctorViewModel(
     fun selectPlatform(platform: TargetSocialPlatform) {
         val report = _uiState.value.healthReport
         val comp = report?.let { VideoDoctorAndComplianceEngine.evaluatePlatformCompliance(it, platform) }
+        savedStateHandle[KEY_PLATFORM] = platform.name
         _uiState.update { it.copy(selectedPlatform = platform, complianceResult = comp) }
     }
 
@@ -126,7 +143,9 @@ class VideoDoctorViewModel(
     }
 
     fun updateAudioSyncOffsetMs(offsetMs: Int) {
-        _uiState.update { it.copy(audioSyncOffsetMs = offsetMs.coerceIn(-2000, 2000)) }
+        val clamped = offsetMs.coerceIn(-2000, 2000)
+        savedStateHandle[KEY_SYNC_MS] = clamped
+        _uiState.update { it.copy(audioSyncOffsetMs = clamped) }
     }
 
     fun updatePublishKitFields(title: String, chapters: String, srt: String) {
@@ -371,8 +390,42 @@ class VideoDoctorViewModel(
                 studioRepository,
                 doctorEngine,
                 diffOcrEngine,
-                taskCenterManager
+                taskCenterManager,
+                SavedStateHandle()
             ) as T
+        }
+
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
+            return VideoDoctorViewModel(
+                context.applicationContext,
+                studioRepository,
+                doctorEngine,
+                diffOcrEngine,
+                taskCenterManager,
+                extras.createSavedStateHandle()
+            ) as T
+        }
+    }
+
+    companion object {
+        private const val KEY_TAB = "doc_tab"
+        private const val KEY_PRIMARY_URI = "doc_primary_uri"
+        private const val KEY_PRIMARY_TITLE = "doc_primary_title"
+        private const val KEY_PLATFORM = "doc_platform"
+        private const val KEY_SYNC_MS = "doc_sync_ms"
+
+        private fun restoreState(handle: SavedStateHandle): VideoDoctorUiState {
+            val platform = handle.get<String>(KEY_PLATFORM)?.let { name ->
+                TargetSocialPlatform.entries.firstOrNull { it.name == name }
+            } ?: TargetSocialPlatform.YOUTUBE_SHORTS
+            return VideoDoctorUiState(
+                selectedTab = (handle[KEY_TAB] ?: 0).coerceIn(0, 2),
+                primaryVideoUri = handle[KEY_PRIMARY_URI] ?: "",
+                primaryVideoTitle = handle[KEY_PRIMARY_TITLE] ?: "",
+                selectedPlatform = platform,
+                audioSyncOffsetMs = (handle[KEY_SYNC_MS] ?: 0).coerceIn(-2000, 2000)
+            )
         }
     }
 }

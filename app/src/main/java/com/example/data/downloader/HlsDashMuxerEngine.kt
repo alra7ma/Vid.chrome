@@ -120,7 +120,7 @@ class HlsDashMuxerEngine(
             bufferInfo.offset = 0
             bufferInfo.size = sampleSize
             bufferInfo.presentationTimeUs = extractor.sampleTime
-            bufferInfo.flags = extractor.sampleFlags
+            bufferInfo.flags = com.example.core.util.MediaCodecCompatUtils.extractorSampleFlagsToCodecFlags(extractor.sampleFlags)
             muxer.writeSampleData(outTrackIndex, buffer, bufferInfo)
             extractor.advance()
         }
@@ -319,7 +319,7 @@ class HlsDashMuxerEngine(
                             info.offset = 0
                             info.size = size
                             info.presentationTimeUs = extractor.sampleTime
-                            info.flags = extractor.sampleFlags
+                            info.flags = com.example.core.util.MediaCodecCompatUtils.extractorSampleFlagsToCodecFlags(extractor.sampleFlags)
                             muxer.writeSampleData(outIdx, buf, info)
                         }
                         extractor.advance()

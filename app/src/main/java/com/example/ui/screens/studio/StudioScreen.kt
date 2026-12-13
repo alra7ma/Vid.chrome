@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -25,6 +26,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.ScreenShare
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Cast
@@ -43,7 +45,6 @@ import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.ScreenShare
 import androidx.compose.material.icons.rounded.SdStorage
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.VideoLibrary
@@ -86,6 +87,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.core.util.FormatUtils
 import com.example.core.util.LtrContent
+import com.example.core.util.ltrIsolate
 import com.example.domain.model.MediaPermissionState
 import com.example.domain.model.SmartAlbumType
 import com.example.ui.components.MediaAccessCard
@@ -153,24 +155,33 @@ fun StudioScreen(
         viewModel.clearStatusMessage()
     }
 
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .testTag("studio_screen_list"),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+    val completedStagesCount = remember { VidyohatekRoadmapStages.count { it.isCompleted } }
+    val totalStagesCount = remember { VidyohatekRoadmapStages.size.coerceAtLeast(1) }
+
+    Box(
+        modifier = modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter
     ) {
-        // 1. Luxury Studio Hero Banner
-        item {
-            StudioHeroBanner(
-                videosCount = state.videosCount,
-                totalSize = FormatUtils.formatBytes(state.totalVideosSizeBytes),
-                isRefreshing = state.isRefreshing,
-                onRefresh = viewModel::refreshLibrary,
-                onNewDraft = { showDraftDialog = true },
-                onOpenGallery = onOpenGallery
-            )
-        }
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 840.dp)
+                .testTag("studio_screen_list"),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            // 1. Luxury Studio Hero Banner
+            item {
+                StudioHeroBanner(
+                    completedStagesCount = completedStagesCount,
+                    videosCount = state.videosCount,
+                    totalSize = FormatUtils.formatBytes(state.totalVideosSizeBytes),
+                    isRefreshing = state.isRefreshing,
+                    onRefresh = viewModel::refreshLibrary,
+                    onNewDraft = { showDraftDialog = true },
+                    onOpenGallery = onOpenGallery
+                )
+            }
 
         // 2. Media Access / SAF Card if not full access
         if (state.permissionState != MediaPermissionState.GRANTED_FULL) {
@@ -200,7 +211,7 @@ fun StudioScreen(
                 StatSummaryCard(
                     title = "المقاطع المفهرسة",
                     valueLtr = state.videosCount.toString(),
-                    subtitle = "${state.smartAlbums.firstOrNull { it.type == SmartAlbumType.ULTRA_HD_4K }?.count ?: 0} بدقة 4K",
+                    subtitle = "${ltrIsolate((state.smartAlbums.firstOrNull { it.type == SmartAlbumType.ULTRA_HD_4K }?.count ?: 0).toString())} بدقة \u20664K\u2069",
                     icon = Icons.Rounded.VideoLibrary,
                     accentColor = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.weight(1f)
@@ -208,7 +219,7 @@ fun StudioScreen(
                 StatSummaryCard(
                     title = "مساحة الفيديو",
                     valueLtr = FormatUtils.formatBytes(state.totalVideosSizeBytes),
-                    subtitle = "ملفات ضخمة: ${state.storageStats.largeFilesCount}",
+                    subtitle = "ملفات ضخمة: ${ltrIsolate(state.storageStats.largeFilesCount.toString())}",
                     icon = Icons.Rounded.Storage,
                     accentColor = MaterialTheme.colorScheme.secondary,
                     modifier = Modifier.weight(1f)
@@ -314,7 +325,7 @@ fun StudioScreen(
                 StudioQuickToolCard(
                     title = "التسجيل وعزل الخلفية",
                     subtitle = "مسجل شاشة، ردة فعل، كلاكيت 1kHz",
-                    icon = Icons.Rounded.ScreenShare,
+                    icon = Icons.AutoMirrored.Rounded.ScreenShare,
                     accent = MaterialTheme.colorScheme.tertiary,
                     onClick = onOpenCaptureStudio,
                     modifier = Modifier
@@ -460,7 +471,7 @@ fun StudioScreen(
                 ) {
                     StudioQuickToolCard(
                         title = "الملفات الضخمة",
-                        subtitle = "أكبر من ${state.settings.largeFileThresholdMb} MB",
+                        subtitle = "أكبر من ${ltrIsolate("${state.settings.largeFileThresholdMb} MB")}",
                         icon = Icons.Rounded.Storage,
                         accent = MaterialTheme.colorScheme.tertiary,
                         onClick = onOpenLargeFiles,
@@ -647,7 +658,11 @@ fun StudioScreen(
         item {
             SectionHeader(
                 title = "خارطة بناء فيديوهاتك (14 مرحلة)",
-                subtitle = "اضغط على أي مرحلة قادمة لاستعراض خطتها"
+                subtitle = if (completedStagesCount >= totalStagesCount) {
+                    "اكتملت جميع المراحل الاحترافية الـ 14 بنجاح"
+                } else {
+                    "اضغط على أي مرحلة قادمة لاستعراض خطتها"
+                }
             )
             Spacer(modifier = Modifier.height(8.dp))
             Card(
@@ -663,12 +678,12 @@ fun StudioScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "التقدم الحالي: المرحلة 10 من 14",
+                            text = "التقدم الحالي: المرحلة ${ltrIsolate(completedStagesCount.toString())} من ${ltrIsolate(totalStagesCount.toString())}",
                             style = MaterialTheme.typography.titleSmall
                         )
                         LtrContent {
                             Text(
-                                text = "10 / 14",
+                                text = "$completedStagesCount / $totalStagesCount",
                                 style = MonoMetricStyle.copy(fontWeight = FontWeight.Bold),
                                 color = MaterialTheme.colorScheme.primary
                             )
@@ -676,7 +691,7 @@ fun StudioScreen(
                     }
                     Spacer(modifier = Modifier.height(8.dp))
                     LinearProgressIndicator(
-                        progress = { 10f / 14f },
+                        progress = { completedStagesCount.toFloat() / totalStagesCount.toFloat() },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(8.dp)
@@ -737,6 +752,7 @@ fun StudioScreen(
             }
         }
     }
+    }
 
     if (showDraftDialog) {
         QuickDraftDialog(
@@ -751,6 +767,7 @@ fun StudioScreen(
 
 @Composable
 private fun StudioHeroBanner(
+    completedStagesCount: Int,
     videosCount: Int,
     totalSize: String,
     isRefreshing: Boolean,
@@ -799,11 +816,13 @@ private fun StudioHeroBanner(
                 ) {
                     AssistChip(
                         onClick = onOpenGallery,
-                        label = { Text("استوديو فيديوهاتك • المرحلة 10") }
+                        label = { Text("استوديو فيديوهاتك • المرحلة ${ltrIsolate(completedStagesCount.toString())}") }
                     )
                     IconButton(
                         onClick = onRefresh,
-                        modifier = Modifier.testTag("studio_refresh_button")
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("studio_refresh_button")
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Refresh,
@@ -824,7 +843,7 @@ private fun StudioHeroBanner(
                         text = if (isRefreshing) {
                             "جاري فحص مكتبة الجهاز..."
                         } else {
-                            "المفهرس: $videosCount فيديو • الحجم الكلي: \u2066$totalSize\u2069"
+                            "المفهرس: ${ltrIsolate(videosCount.toString())} فيديو • الحجم الكلي: ${ltrIsolate(totalSize)}"
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = Color.White.copy(alpha = 0.85f)

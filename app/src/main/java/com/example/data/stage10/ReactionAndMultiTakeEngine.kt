@@ -393,7 +393,12 @@ class ReactionAndMultiTakeEngine(
                 while (true) {
                     val sz = aExtractor.readSampleData(aBuf, 0)
                     if (sz < 0) break
-                    aInfo.set(0, sz, aExtractor.sampleTime, aExtractor.sampleFlags)
+                    aInfo.set(
+                        0,
+                        sz,
+                        aExtractor.sampleTime,
+                        com.example.core.util.MediaCodecCompatUtils.extractorSampleFlagsToCodecFlags(aExtractor.sampleFlags)
+                    )
                     muxer.writeSampleData(aTrackMux, aBuf, aInfo)
                     aExtractor.advance()
                 }

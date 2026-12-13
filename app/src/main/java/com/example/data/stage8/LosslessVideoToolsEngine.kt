@@ -613,7 +613,7 @@ class LosslessVideoToolsEngine(
                     val srcTrack = extractor.sampleTrackIndex
                     val ptsUs = extractor.sampleTime
                     val flags = extractor.sampleFlags
-                    val isVideoSync = srcTrack == videoTrack && (flags and MediaCodec.BUFFER_FLAG_KEY_FRAME) != 0
+                    val isVideoSync = srcTrack == videoTrack && (flags and MediaExtractor.SAMPLE_FLAG_SYNC) != 0
 
                     if (bytesInPart >= maxBytesPerPart && (videoTrack < 0 || isVideoSync)) {
                         runCatching { curMuxer.stop() }
@@ -635,7 +635,7 @@ class LosslessVideoToolsEngine(
                         info.offset = 0
                         info.size = sz
                         info.presentationTimeUs = (ptsUs - partBaseUs).coerceAtLeast(0L)
-                        info.flags = flags
+                        info.flags = com.example.core.util.MediaCodecCompatUtils.extractorSampleFlagsToCodecFlags(flags)
                         curMuxer.writeSampleData(dst, buf, info)
                         bytesInPart += sz + 32L
                     }
@@ -701,7 +701,7 @@ class LosslessVideoToolsEngine(
                 info.offset = 0
                 info.size = sz
                 info.presentationTimeUs = (ptsUs - basePtsUs).coerceAtLeast(0L)
-                info.flags = extractor.sampleFlags
+                info.flags = com.example.core.util.MediaCodecCompatUtils.extractorSampleFlagsToCodecFlags(extractor.sampleFlags)
                 muxer.writeSampleData(dstTrack, buf, info)
             }
             extractor.advance()
@@ -722,11 +722,7 @@ class LosslessVideoToolsEngine(
                 "-c", "copy", "-f", formatName, outputFile.absolutePath
             )
             val proc = ProcessBuilder(cmd).start()
-            val ok = proc.waitFor(40, TimeUnit.SECONDS)
-            if (!ok) {
-                proc.destroyForcibly()
-                false
-            } else proc.exitValue() == 0
+            com.example.core.util.MediaCodecCompatUtils.waitForProcessCompat(proc, 40_000L)
         }.getOrDefault(false)
     }
 

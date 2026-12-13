@@ -28,6 +28,7 @@ import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.Transformer
 import androidx.media3.transformer.VideoEncoderSettings
+import com.example.core.util.MediaEdgeCaseGuards
 import com.example.data.stage8.LosslessOperationOutput
 import com.example.data.stage8.LosslessVideoToolsEngine
 import com.example.data.stage8.VideoCompressionCodec
@@ -236,7 +237,7 @@ class VideoDoctorAndComplianceEngine(
     suspend fun inspectMediaHealth(uriString: String, displayNameHint: String = ""): Result<MediaHealthReport> =
         withContext(Dispatchers.IO) {
             runCatching {
-                val uri = Uri.parse(uriString)
+                val uri = MediaEdgeCaseGuards.validateReadableMediaUri(context, uriString).getOrThrow()
                 var sizeBytes = 0L
                 val sha256 = computeSha256(uri) { len -> sizeBytes = len }
                 val cleanName = displayNameHint.ifBlank {
@@ -577,7 +578,12 @@ class VideoDoctorAndComplianceEngine(
                         if (baseUs < 0) baseUs = pts
                         val dst = trackMap[extractor.sampleTrackIndex]
                         if (dst != null) {
-                            info.set(0, sz, (pts - baseUs).coerceAtLeast(0L), extractor.sampleFlags)
+                            info.set(
+                                0,
+                                sz,
+                                (pts - baseUs).coerceAtLeast(0L),
+                                com.example.core.util.MediaCodecCompatUtils.extractorSampleFlagsToCodecFlags(extractor.sampleFlags)
+                            )
                             muxer.writeSampleData(dst, buf, info)
                         }
                         extractor.advance()
@@ -673,13 +679,23 @@ class VideoDoctorAndComplianceEngine(
                                 val shifted = relPts + offsetUs
                                 if (shifted >= 0L && shifted > lastAudioPtsUs) {
                                     lastAudioPtsUs = shifted
-                                    info.set(0, sz, shifted, extractor.sampleFlags)
+                                    info.set(
+                                        0,
+                                        sz,
+                                        shifted,
+                                        com.example.core.util.MediaCodecCompatUtils.extractorSampleFlagsToCodecFlags(extractor.sampleFlags)
+                                    )
                                     muxer.writeSampleData(dst, buf, info)
                                 }
                             } else {
                                 val safeV = max(relPts, lastVideoPtsUs + 1L)
                                 lastVideoPtsUs = safeV
-                                info.set(0, sz, safeV, extractor.sampleFlags)
+                                info.set(
+                                    0,
+                                    sz,
+                                    safeV,
+                                    com.example.core.util.MediaCodecCompatUtils.extractorSampleFlagsToCodecFlags(extractor.sampleFlags)
+                                )
                                 muxer.writeSampleData(dst, buf, info)
                             }
                         }
@@ -889,7 +905,7 @@ class VideoDoctorAndComplianceEngine(
             if (actualMb > platform.maxSizeMb) {
                 issues += ComplianceIssue(
                     "SIZE_EXCEEDED",
-                    "الحجم الحالي (${String.format("%.1f", actualMb)} MB) يتجاوز حد ${platform.labelAr} (${platform.maxSizeMb.toInt()} MB).",
+                    "الحجم الحالي (${String.format(java.util.Locale.US, "%.1f", actualMb)} MB) يتجاوز حد ${platform.labelAr} (${platform.maxSizeMb.toInt()} MB).",
                     isBlocker = true
                 )
                 maxMb = (platform.maxSizeMb * 0.9f).coerceAtLeast(2f)

@@ -52,6 +52,8 @@ import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.MedicalServices
+import androidx.compose.material.icons.rounded.MovieCreation
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
@@ -119,6 +121,8 @@ fun VideoPlayerScreen(
     isInPictureInPicture: Boolean,
     onEnterPip: () -> Unit,
     onOpenDlnaCast: (String, String) -> Unit,
+    onOpenEditor: (String) -> Unit = {},
+    onOpenVideoDoctor: (String) -> Unit = {},
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -718,6 +722,14 @@ fun VideoPlayerScreen(
                                 }
                                 PlayerActionPill(Icons.Rounded.ChildCare, "أطفال") {
                                     viewModel.setKidsLock(true)
+                                }
+                                if (state.currentUri.isNotBlank()) {
+                                    PlayerActionPill(Icons.Rounded.MovieCreation, "مونتاج") {
+                                        onOpenEditor(state.currentUri)
+                                    }
+                                    PlayerActionPill(Icons.Rounded.MedicalServices, "طبيب") {
+                                        onOpenVideoDoctor(state.currentUri)
+                                    }
                                 }
                             }
                         }

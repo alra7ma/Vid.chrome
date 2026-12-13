@@ -2,9 +2,13 @@ package com.example.worker
 
 import android.content.Context
 import androidx.work.Data
+import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import com.example.core.util.ActionDebouncer
+import com.example.core.util.StorageCheckResult
+import com.example.core.util.StoragePreflightGuard
 import com.example.data.editor.EditorAspectRatio
 import com.example.data.stage8.BatchJobType
 import com.example.data.stage8.CompressionResolutionPreset
@@ -16,9 +20,20 @@ import java.util.UUID
 class Stage8BatchScheduler(private val context: Context) {
 
     private val workManager = WorkManager.getInstance(context.applicationContext)
+    private val debouncer = ActionDebouncer(defaultWindowMs = 1_200L)
+    private val recentJobIds = HashMap<String, UUID>()
 
     fun observeBatchJobs(): Flow<List<WorkInfo>> =
         workManager.getWorkInfosByTagFlow(Stage8BatchWorker.TAG_BATCH)
+
+    fun checkPreflightSpace(uris: List<String>): StorageCheckResult {
+        val totalInputBytes = uris.sumOf { StoragePreflightGuard.estimateInputSizeBytes(context, it) }
+        return StoragePreflightGuard.checkSpace(
+            targetDir = context.cacheDir,
+            estimatedOutputBytes = totalInputBytes.coerceAtLeast(32L * 1024L * 1024L),
+            minSafetyMarginMb = 64
+        )
+    }
 
     fun enqueueBatchCompression(
         uris: List<String>,
@@ -37,7 +52,8 @@ class Stage8BatchScheduler(private val context: Context) {
             .putInt(Stage8BatchWorker.KEY_FPS, fps)
             .putFloat(Stage8BatchWorker.KEY_TARGET_MB, targetMb ?: -1f)
             .build()
-        return enqueue(data)
+        val fingerprint = "comp_${uris.joinToString(",")}_${codec.name}_${resolutionPreset.name}_${bitrateKbps}_$fps"
+        return enqueueUnique(fingerprint, data)
     }
 
     fun enqueueMultiAspectBatch(uris: List<String>, aspects: List<EditorAspectRatio>): UUID {
@@ -46,7 +62,8 @@ class Stage8BatchScheduler(private val context: Context) {
             .putStringArray(Stage8BatchWorker.KEY_URIS, uris.toTypedArray())
             .putStringArray(Stage8BatchWorker.KEY_ASPECTS, aspects.map { it.name }.toTypedArray())
             .build()
-        return enqueue(data)
+        val fingerprint = "aspect_${uris.joinToString(",")}_${aspects.joinToString(",") { it.name }}"
+        return enqueueUnique(fingerprint, data)
     }
 
     fun enqueueIntroOutroStampBatch(introUri: String?, outroUri: String?, mainUris: List<String>): UUID {
@@ -56,7 +73,8 @@ class Stage8BatchScheduler(private val context: Context) {
             .putString(Stage8BatchWorker.KEY_INTRO_URI, introUri.orEmpty())
             .putString(Stage8BatchWorker.KEY_OUTRO_URI, outroUri.orEmpty())
             .build()
-        return enqueue(data)
+        val fingerprint = "stamp_${introUri.orEmpty()}_${outroUri.orEmpty()}_${mainUris.joinToString(",")}"
+        return enqueueUnique(fingerprint, data)
     }
 
     fun enqueueSplitJob(
@@ -76,7 +94,8 @@ class Stage8BatchScheduler(private val context: Context) {
             .putInt(Stage8BatchWorker.KEY_SPLIT_MB, maxMb)
             .putString(Stage8BatchWorker.KEY_CHAPTERS_TEXT, chaptersText)
             .build()
-        return enqueue(data)
+        val fingerprint = "split_${sourceUri}_${mode.name}_${customSec}_${equalParts}_$maxMb"
+        return enqueueUnique(fingerprint, data)
     }
 
     fun enqueueFastStartBatch(uris: List<String>): UUID {
@@ -84,19 +103,33 @@ class Stage8BatchScheduler(private val context: Context) {
             .putString(Stage8BatchWorker.KEY_JOB_TYPE, BatchJobType.LOSSLESS_FAST_START.name)
             .putStringArray(Stage8BatchWorker.KEY_URIS, uris.toTypedArray())
             .build()
-        return enqueue(data)
+        val fingerprint = "faststart_${uris.joinToString(",")}"
+        return enqueueUnique(fingerprint, data)
     }
 
     fun cancelAllBatchJobs() {
+        synchronized(recentJobIds) {
+            recentJobIds.clear()
+        }
         workManager.cancelAllWorkByTag(Stage8BatchWorker.TAG_BATCH)
     }
 
-    private fun enqueue(data: Data): UUID {
+    private fun enqueueUnique(fingerprint: String, data: Data): UUID {
+        val uniqueName = "stage8_${fingerprint.hashCode().toUInt()}"
+        synchronized(recentJobIds) {
+            val prevId = recentJobIds[uniqueName]
+            if (!debouncer.shouldAllow(uniqueName) && prevId != null) {
+                return prevId
+            }
+        }
         val req = OneTimeWorkRequestBuilder<Stage8BatchWorker>()
             .setInputData(data)
             .addTag(Stage8BatchWorker.TAG_BATCH)
             .build()
-        workManager.enqueue(req)
+        synchronized(recentJobIds) {
+            recentJobIds[uniqueName] = req.id
+        }
+        workManager.enqueueUniqueWork(uniqueName, ExistingWorkPolicy.KEEP, req)
         return req.id
     }
 }

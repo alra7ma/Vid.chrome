@@ -82,6 +82,8 @@ fun SmartCompressorScreen(
     viewModel: SmartCompressorViewModel,
     initialVideoUri: String = "",
     onPlayOutputVideo: (String, String) -> Unit,
+    onSendToDoctor: (String) -> Unit = {},
+    onSendToEditor: (String) -> Unit = {},
     onBack: () -> Unit
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -205,20 +207,28 @@ fun SmartCompressorScreen(
                                 shape = RoundedCornerShape(16.dp),
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
                             ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Icon(Icons.Rounded.PlayCircle, null, tint = MaterialTheme.colorScheme.primary)
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text("نتيجة المعالجة (${state.lastOutputUris.size} ملف)", style = MaterialTheme.typography.titleSmall)
-                                        Text(state.lastResultNote ?: "", style = MaterialTheme.typography.bodySmall)
+                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.PlayCircle, contentDescription = "نتيجة المعالجة", tint = MaterialTheme.colorScheme.primary)
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text("نتيجة المعالجة (${state.lastOutputUris.size} ملف)", style = MaterialTheme.typography.titleSmall)
+                                            Text(state.lastResultNote ?: "", style = MaterialTheme.typography.bodySmall)
+                                        }
+                                        Button(onClick = { onPlayOutputVideo(firstOut, "ملف معالج") }) {
+                                            Text("تشغيل")
+                                        }
                                     }
-                                    Button(onClick = { onPlayOutputVideo(firstOut, "ملف معالج") }) {
-                                        Text("تشغيل")
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        FilledTonalButton(onClick = { onSendToDoctor(firstOut) }, modifier = Modifier.weight(1f)) {
+                                            Text("فحص بالطبيب")
+                                        }
+                                        OutlinedButton(onClick = { onSendToEditor(firstOut) }, modifier = Modifier.weight(1f)) {
+                                            Text("إرسال للمحرر")
+                                        }
                                     }
                                 }
                             }

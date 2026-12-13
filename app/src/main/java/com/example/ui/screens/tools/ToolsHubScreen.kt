@@ -12,12 +12,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.ScreenShare
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.Compress
@@ -33,7 +35,6 @@ import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.ScreenShare
 import androidx.compose.material.icons.rounded.SdStorage
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.WifiTethering
@@ -80,13 +81,18 @@ fun ToolsHubScreen(
 ) {
     val upcomingStages = VidyohatekRoadmapStages.filter { !it.isCompleted }
 
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .testTag("tools_hub_screen"),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+    Box(
+        modifier = modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter
     ) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 840.dp)
+                .testTag("tools_hub_screen"),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
         item {
             SectionHeader(
                 title = "المحرر، الألوان والذكاء البصري والترجمة (المرحلة 4 - 6)",
@@ -191,7 +197,7 @@ fun ToolsHubScreen(
             ToolActionRowCard(
                 title = "مسجل الشاشة، ردة الفعل، الكلاكيت وعزل الخلفية ML Kit",
                 description = "مسجل MediaProjection مع شريط تحكم عائم وصوت النظام، تصوير ردة الفعل ودمجها، لوح كلاكيت مع نقرة 1kHz، وعزل الخلفية محلياً بدون إنترنت.",
-                icon = Icons.Rounded.ScreenShare,
+                icon = Icons.AutoMirrored.Rounded.ScreenShare,
                 accent = MaterialTheme.colorScheme.tertiary,
                 onClick = onOpenCaptureStudio,
                 modifier = Modifier.testTag("tools_open_capture_studio")
@@ -351,12 +357,14 @@ fun ToolsHubScreen(
             )
         }
 
-        item {
-            Spacer(modifier = Modifier.height(6.dp))
-            SectionHeader(
-                title = "وحدات المراحل القادمة (11 - 14)",
-                subtitle = "مسارات جاهزة في هيكل التنقل للمراحل التالية"
-            )
+        if (upcomingStages.isNotEmpty()) {
+            item {
+                Spacer(modifier = Modifier.height(6.dp))
+                SectionHeader(
+                    title = "وحدات المراحل القادمة",
+                    subtitle = "مسارات جاهزة في هيكل التنقل للمراحل المتبقية"
+                )
+            }
         }
 
         items(upcomingStages, key = { it.stageNumber }) { stage ->
@@ -407,6 +415,7 @@ fun ToolsHubScreen(
                 }
             }
         }
+    }
     }
 }
 

@@ -140,8 +140,32 @@
     - اختبارات حذف الصمت `PCM`، التداخل الصوتي `Auto Crossfade`، مرشح `De-Click / De-Pop`، كشف قمم الإيقاع `Beat Peak Detection` (`90 / 140 BPM`)، وعزل الضوضاء الطيفي `STFT FFT`، ومرشحات `IIR Notch 50/60Hz` و`De-Esser (5-8kHz)`.
     - اختبارات معالجة الستيريو `Mid-Side` (كاريوكي عزل الغناء مع حفظ الباس `<140Hz` وتعزيز المنتصف)، وقياس وتطبيع `K-Weighted LUFS` (`ITU-R BS.1770-4`)، والضاغط ومحدد القمة `Brickwall Limiter` وكاشف التشويه، وإصلاح `Dual-Mono` التلقائي، والمزامنة الصوتية بالارتباط المتقاطع `Cross-Correlation`.
 
----
+- [x] **المرحلة (13/14): تحسين الأداء، جودة التجربة، والاستقرار**
+  - **إدارة الذاكرة والبطارية والتخزين ومنع التكرار (`MemoryAndStorageGuards` + `VidyohatekApp`)**:
+    - تطبيق `ThumbnailBitmapPoolAndCache` (`LruCache` محدود بالبايت + حوض إعادة استخدام `Bitmap` بسعة 4MB) لمصغرات المعرض ومعاينات شريط الزمن ومختبر الألوان، مع التحرير التلقائي تحت ضغط الذاكرة عبر `ComponentCallbacks2` (`onTrimMemory` / `onLowMemory`).
+    - فحص المساحة التخزينية المتاحة فعلياً عبر `StatFs` (`StoragePreflightGuard.checkSpace`) قبل أي تصدير أو ضغط أو قص/دمج صوتي أو تحميل في `WorkManager`.
+    - منع تكرار المهام والنقرات السريعة عبر `ActionDebouncer(1200ms)` وسياسة الطابور الفريد `ExistingWorkPolicy.KEEP` في `DownloadWorkScheduler` و`Stage8BatchScheduler`.
+    - منع تسريب الذاكرة ومراقبة الموارد في `ExoPlayer` (إلغاء المهام والصور المؤقتة ومعالجة أخطاء التشغيل والشبكة)، و`CameraX` (إعادة الربط الآمن وتحرير `unbindAll()` عند المغادرة).
+  - **التكامل الفوري وتدقيق `RTL` وإمكانية الوصول**:
+    - توسيع أزرار الإرسال الفوري بين جميع الشاشات الرئيسية (من المعرض إلى الضغط/طبيب الفيديو/استوديو الصوت/المصغرات، ومن المشغل إلى المحرر وطبيب الفيديو، ومن الضاغط وطبيب الفيديو إلى المحرر والفحص المتبادل).
+    - تدقيق اتجاه `RTL` العربي مع عزل الأرقام والتواريخ والروابط وأكواد الألوان والمللي ثانية (`ltrIsolate` / `LtrContent` + `Locale.US`)، دعم الشاشات الواسعة (`widthIn(max = 840.dp)`, `NavigationRail`, `BoxWithConstraints`)، وضمان مناطق لمس لا تقل عن `48dp` وحالات تعطيل الأزرار أثناء التنفيذ.
+  - **حالات الخطأ، استعادة الحالة، الروابط العميقة، واختبارات الواجهة**:
+    - التحقق من صحة المسارات المحلية (`MediaEdgeCaseGuards.validateReadableMediaUri`) واكتشاف انقطاع الإنترنت (`isNetworkAvailable`) برسائل عربية واضحة.
+    - حفظ واستعادة حالة شاشات `Gallery` و`Downloader` و`SmartCompressor` و`VideoDoctor` و`AudioStudio` و`Studio` عبر `SavedStateHandle`.
+    - دعم الروابط العميقة (`vidyohatek://open/*`) واستقبال المشاركات عبر `Share Sheet` (`ACTION_SEND text/plain, video/*, audio/*`) و`ACTION_VIEW` واختصارات التطبيق (`DeepLinkAndIntentParser` + `AndroidManifest.xml`).
+    - إضافة اختبارات وحدات Stage 13 (`Stage13StabilityAndAccessibilityUnitTest`) واختبارات واجهة Compose الحقيقية عبر Robolectric (`Stage13MainScreensComposeUiTest`).
 
-## خطة المراحل القادمة (13 - 14)
-- [ ] **المرحلة (13/14):** أدوات المطورين المتقدمة والنسخ الاحتياطي والتحقق الشامل
-- [ ] **المرحلة (14/14):** الصقل النهائي واختبارات الأداء والإطلاق
+- [x] **المرحلة (14/14): التدقيق النهائي، الأمان، الاعتماديات والإطلاق (تمت 14/14 — 100%)**
+  - **تدقيق الأمان وعزل التخزين والشبكة المحلية**:
+    - حصر صلاحيات `FileProvider` (`file_paths.xml`) في المجلدات المحددة (`encrypted_zips/`، `diagnostics/`، `backups/`، `exports/`) بدلاً من كشف جذر الكاش، واستثناء مجلد الخزنة المشفر `private_vault` ومفاتيحه من النسخ السحابي ونقل الجهاز (`backup_rules.xml`، `data_extraction_rules.xml`).
+    - تحصين متصفح اقتناص الوسائط (`WebSnifferScreen`) بمنع الوصول للملفات والمحتوى المحلي وقصر التصفح على `http/https` فقط.
+    - تحصين خادم النقل اللاسلكي `LocalWifiHttpServer` بتعقيم أسماء الملفات وحصر المسارات القانونية داخل `wifi_uploads` و`remote_downloads`، والتحقق الصارم من معرّفات `/stream` وروابط التنزيل عن بُعد وتهريب المخرجات في HTML.
+  - **تنظيف الاعتماديات وAndroid Lint والـ Manifest**:
+    - تنظيف `colors.xml` غير المستخدمة وإزالة `android:label` المكرر من `MainActivity`، وتحديد `Locale.US` في تنسيقات الأرقام التقنية.
+    - معالجة كافة أخطاء Android Lint لـ `minSdk = 24` عبر `MediaCodecCompatUtils` (`extractorSampleFlagsToCodecFlags`، `getIntOrDefault`، `waitForProcessCompat`، `isCanonicalChildOf`) و`Activity.onKeyDown` وتعليقات `@OptIn` وصولاً إلى **0 أخطاء Lint**.
+    - مراجعة `AppRoutes.kt` و`AndroidManifest.xml` والتحقق من تسجيل جميع الخدمات الخلفية والأنشطة دون أي شاشات معزولة أو أزرار شكلية.
+  - **تدقيق خط البناء والتوقيع على GitHub Actions (`.github/workflows/build-apk.yml`)**:
+    - الحفاظ على `applicationId` ثابت (`com.aistudio.vidyohatek.kmqxrz`) ومفتاح توقيع موحد (`debug.keystore.base64` أو أسرار Release) وزيادة تلقائية لـ `versionCode` (`100 + GITHUB_RUN_NUMBER`) لتثبيت كل نسخة جديدة فوق القديمة مباشرة بدون حذفها.
+    - ترتيب خط CI لتشغيل `:app:testDebugUnitTest` و`:app:lintDebug` قبل بناء ورفع ملف الـ APK النهائي.
+  - **اختبارات المرحلة 14 وتوثيق الإطلاق**:
+    - إضافة `Stage14SecurityAndManifestAuditTest` وتحديث `README.md` وإعداد `walkthrough.md` لتوثيق الضمانات الأمنية ونتائج التحقق.

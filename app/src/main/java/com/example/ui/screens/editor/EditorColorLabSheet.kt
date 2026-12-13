@@ -139,19 +139,19 @@ fun EditorColorLabSheet(
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("الضبط الأساسي للألوان (OpenGL Shader)", style = MaterialTheme.typography.titleSmall)
-            ColorMetricSlider("السطوع", cg.brightness, -0.45f..0.45f, String.format("%+.2f", cg.brightness)) { v ->
+            ColorMetricSlider("السطوع", cg.brightness, -0.45f..0.45f, String.format(java.util.Locale.US, "%+.2f", cg.brightness)) { v ->
                 viewModel.updateColorGrading { it.copy(brightness = v) }
             }
-            ColorMetricSlider("التباين", cg.contrast, 0.55f..1.75f, String.format("%.2fx", cg.contrast)) { v ->
+            ColorMetricSlider("التباين", cg.contrast, 0.55f..1.75f, String.format(java.util.Locale.US, "%.2fx", cg.contrast)) { v ->
                 viewModel.updateColorGrading { it.copy(contrast = v) }
             }
-            ColorMetricSlider("التشبع اللوني", cg.saturation, 0f..2f, String.format("%.2fx", cg.saturation)) { v ->
+            ColorMetricSlider("التشبع اللوني", cg.saturation, 0f..2f, String.format(java.util.Locale.US, "%.2fx", cg.saturation)) { v ->
                 viewModel.updateColorGrading { it.copy(saturation = v) }
             }
-            ColorMetricSlider("درجة الحرارة (دافئ/بارد)", cg.temperature, -0.9f..0.9f, String.format("%+.2f", cg.temperature)) { v ->
+            ColorMetricSlider("درجة الحرارة (دافئ/بارد)", cg.temperature, -0.9f..0.9f, String.format(java.util.Locale.US, "%+.2f", cg.temperature)) { v ->
                 viewModel.updateColorGrading { it.copy(temperature = v) }
             }
-            ColorMetricSlider("الصبغة (Tint)", cg.tint, -0.9f..0.9f, String.format("%+.2f", cg.tint)) { v ->
+            ColorMetricSlider("الصبغة (Tint)", cg.tint, -0.9f..0.9f, String.format(java.util.Locale.US, "%+.2f", cg.tint)) { v ->
                 viewModel.updateColorGrading { it.copy(tint = v) }
             }
             ColorMetricSlider("الوضوح والحدة (Clarity)", cg.clarity, 0f..1f, "${(cg.clarity * 100).toInt()}%") { v ->
@@ -209,7 +209,7 @@ fun EditorColorLabSheet(
                             style = MonoMetricStyle
                         )
                     }
-                    ColorMetricSlider("الرفع (Lift)", activeWheel.lift, -0.35f..0.35f, String.format("%+.2f", activeWheel.lift)) { lift ->
+                    ColorMetricSlider("الرفع (Lift)", activeWheel.lift, -0.35f..0.35f, String.format(java.util.Locale.US, "%+.2f", activeWheel.lift)) { lift ->
                         val nextW = activeWheel.copy(lift = lift)
                         viewModel.updateColorGrading { cur ->
                             when (selectedWheelIdx) {
@@ -364,7 +364,7 @@ fun VideoScopesPanel(scopes: VideoScopeData, modifier: Modifier = Modifier) {
                 )
                 LtrContent {
                     Text(
-                        "Clip ${String.format("%.1f%%", scopes.highlightClippedPct)} • Crush ${String.format("%.1f%%", scopes.shadowCrushedPct)}",
+                        "Clip ${String.format(java.util.Locale.US, "%.1f%%", scopes.highlightClippedPct)} • Crush ${String.format(java.util.Locale.US, "%.1f%%", scopes.shadowCrushedPct)}",
                         style = MonoMetricStyle,
                         color = if (scopes.highlightClippedPct > 3f) Color(0xFFFF5964) else Color(0xFF00E5A3)
                     )

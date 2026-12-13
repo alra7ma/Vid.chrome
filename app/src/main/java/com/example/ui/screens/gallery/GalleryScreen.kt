@@ -28,14 +28,18 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Label
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material.icons.rounded.Compress
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.FilterList
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Label
+import androidx.compose.material.icons.rounded.MedicalServices
 import androidx.compose.material.icons.rounded.MovieCreation
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
@@ -92,6 +96,10 @@ fun GalleryScreen(
     onPlayVideo: (VideoItem) -> Unit,
     onCastVideo: (VideoItem) -> Unit,
     onEditVideo: (VideoItem) -> Unit = {},
+    onCompressVideo: (VideoItem) -> Unit = {},
+    onInspectDoctor: (VideoItem) -> Unit = {},
+    onExtractAudio: (VideoItem) -> Unit = {},
+    onCreateThumbnail: (VideoItem) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -142,7 +150,10 @@ fun GalleryScreen(
                         leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                         trailingIcon = {
                             if (state.filter.query.isNotEmpty()) {
-                                IconButton(onClick = { viewModel.updateQuery("") }) {
+                                IconButton(
+                                    onClick = { viewModel.updateQuery("") },
+                                    modifier = Modifier.size(48.dp)
+                                ) {
                                     Icon(Icons.Rounded.Clear, contentDescription = "مسح البحث")
                                 }
                             }
@@ -320,7 +331,9 @@ fun GalleryScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("gallery_video_grid")
             ) {
                 if (state.permissionState != MediaPermissionState.GRANTED_FULL) {
                     item(span = { GridItemSpan(columns) }) {
@@ -347,7 +360,9 @@ fun GalleryScreen(
                             colors = CardDefaults.cardColors(
                                 containerColor = MaterialTheme.colorScheme.surfaceContainer
                             ),
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("gallery_empty_state_card")
                         ) {
                             Column(
                                 modifier = Modifier
@@ -421,6 +436,22 @@ fun GalleryScreen(
             onEditVideo = {
                 viewModel.closeVideoDetail()
                 onEditVideo(selected)
+            },
+            onCompressVideo = {
+                viewModel.closeVideoDetail()
+                onCompressVideo(selected)
+            },
+            onInspectDoctor = {
+                viewModel.closeVideoDetail()
+                onInspectDoctor(selected)
+            },
+            onExtractAudio = {
+                viewModel.closeVideoDetail()
+                onExtractAudio(selected)
+            },
+            onCreateThumbnail = {
+                viewModel.closeVideoDetail()
+                onCreateThumbnail(selected)
             },
             onToggleFavorite = { viewModel.toggleFavorite(selected) },
             onAddTag = viewModel::addTagToSelected,
@@ -536,6 +567,10 @@ private fun VideoDetailBottomSheet(
     onPlayVideo: () -> Unit,
     onCastVideo: () -> Unit,
     onEditVideo: () -> Unit,
+    onCompressVideo: () -> Unit,
+    onInspectDoctor: () -> Unit,
+    onExtractAudio: () -> Unit,
+    onCreateThumbnail: () -> Unit,
     onToggleFavorite: () -> Unit,
     onAddTag: (String) -> Unit,
     onRemoveTag: (String) -> Unit,
@@ -569,7 +604,10 @@ private fun VideoDetailBottomSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                IconButton(onClick = onToggleFavorite) {
+                IconButton(
+                    onClick = onToggleFavorite,
+                    modifier = Modifier.size(48.dp)
+                ) {
                     Icon(
                         imageVector = if (video.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                         contentDescription = "تبديل المفضلة",
@@ -614,6 +652,37 @@ private fun VideoDetailBottomSheet(
                 Text("تعديل في المحرر متعدد المسارات")
             }
 
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                AssistChip(
+                    onClick = onCompressVideo,
+                    leadingIcon = { Icon(Icons.Rounded.Compress, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    label = { Text("ضغط ذكي") },
+                    modifier = Modifier.testTag("sheet_compress_video_button")
+                )
+                AssistChip(
+                    onClick = onInspectDoctor,
+                    leadingIcon = { Icon(Icons.Rounded.MedicalServices, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    label = { Text("طبيب الفيديو") },
+                    modifier = Modifier.testTag("sheet_doctor_video_button")
+                )
+                AssistChip(
+                    onClick = onExtractAudio,
+                    leadingIcon = { Icon(Icons.Rounded.GraphicEq, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    label = { Text("استخراج الصوت") },
+                    modifier = Modifier.testTag("sheet_audio_video_button")
+                )
+                AssistChip(
+                    onClick = onCreateThumbnail,
+                    leadingIcon = { Icon(Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    label = { Text("صورة مصغرة") },
+                    modifier = Modifier.testTag("sheet_thumb_video_button")
+                )
+            }
+
             Surface(
                 shape = RoundedCornerShape(14.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -649,7 +718,7 @@ private fun VideoDetailBottomSheet(
                         AssistChip(
                             onClick = { onRemoveTag(tag) },
                             label = { Text("#$tag ✕") },
-                            leadingIcon = { Icon(Icons.Rounded.Label, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                            leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Label, contentDescription = null, modifier = Modifier.size(16.dp)) }
                         )
                     }
                 }
