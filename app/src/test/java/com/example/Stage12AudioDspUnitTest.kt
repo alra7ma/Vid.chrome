@@ -1,13 +1,13 @@
 package com.example
 
-import com.example.data.audio.AudioDspProcessor
-import com.example.data.audio.AudioFftAndAnalysisEngine
-import com.example.data.audio.HumNotchMode
-import com.example.data.audio.MonoFixMode
-import com.example.data.audio.PcmAudioBuffer
-import com.example.data.audio.StereoProcessMode
-import com.example.data.editor.AudioSyncEngine
-import com.example.data.stage8.BeatSyncDetector
+import com.example.data.local.audio.AudioDspProcessor
+import com.example.data.local.audio.AudioFftAndAnalysisEngine
+import com.example.data.model.HumNotchMode
+import com.example.data.model.MonoFixMode
+import com.example.data.model.PcmAudioBuffer
+import com.example.data.model.StereoProcessMode
+import com.example.data.local.editor.AudioSyncEngine
+import com.example.data.local.stage8.BeatSyncDetector
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

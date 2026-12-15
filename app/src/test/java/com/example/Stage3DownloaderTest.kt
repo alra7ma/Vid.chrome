@@ -3,11 +3,11 @@ package com.example
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
-import com.example.data.downloader.AdBlockFilter
-import com.example.data.downloader.HlsDashMuxerEngine
-import com.example.data.downloader.NetworkClientProvider
-import com.example.data.downloader.SubtitleConverter
-import com.example.data.downloader.YoutubeDlEngine
+import com.example.data.remote.downloader.AdBlockFilter
+import com.example.data.remote.downloader.HlsDashMuxerEngine
+import com.example.data.remote.downloader.NetworkClientProvider
+import com.example.data.remote.downloader.SubtitleConverter
+import com.example.data.remote.downloader.YoutubeDlEngine
 import com.example.data.local.db.ClipboardLinkEntity
 import com.example.data.local.db.DownloadHistoryEntity
 import com.example.data.local.db.PlaylistWatchEntity

@@ -8,15 +8,15 @@ import android.media.MediaExtractor
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import com.example.core.util.MediaCodecCompatUtils
-import com.example.data.network.LocalWifiHttpServer
-import com.example.data.stage9.MediaHealthReport
-import com.example.data.stage9.VisualDiffAndOcrEngine
+import com.example.data.remote.network.LocalWifiHttpServer
+import com.example.data.model.MediaHealthReport
+import com.example.data.local.stage9.VisualDiffAndOcrEngine
 import com.example.service.FloatingToolboxService
 import com.example.service.ScreenRecordService
 import com.example.service.VidyohatekLiveWallpaperService
 import com.example.service.VidyohatekPlaybackService
 import com.example.service.WifiShareService
-import com.example.ui.navigation.VidyohatekRoadmapStages
+import com.example.core.ui.VidyohatekRoadmapStages
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -51,7 +51,9 @@ class Stage14SecurityAndManifestAuditTest {
     @Test
     fun wifiServer_validatesRemoteUrls_andRestrictsStreamUris() {
         assertTrue(LocalWifiHttpServer.isAllowedRemoteDownloadUrl("https://cdn.example.com/video.mp4"))
-        assertTrue(LocalWifiHttpServer.isAllowedRemoteDownloadUrl("http://192.168.1.50/clip.mp4"))
+        assertFalse(LocalWifiHttpServer.isAllowedRemoteDownloadUrl("http://192.168.1.50/clip.mp4"))
+        assertFalse(LocalWifiHttpServer.isAllowedRemoteDownloadUrl("http://127.0.0.1:8080/secret"))
+        assertFalse(LocalWifiHttpServer.isAllowedRemoteDownloadUrl("http://169.254.169.254/latest/meta-data/"))
         assertFalse(LocalWifiHttpServer.isAllowedRemoteDownloadUrl("file:///etc/passwd"))
         assertFalse(LocalWifiHttpServer.isAllowedRemoteDownloadUrl("javascript:alert(1)"))
         assertFalse(LocalWifiHttpServer.isAllowedRemoteDownloadUrl("content://media/external/video/1"))

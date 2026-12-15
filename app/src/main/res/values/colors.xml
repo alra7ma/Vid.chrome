@@ -1,2 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources />
+<resources>
+    <color name="floating_toolbox_bg">#E6161B26</color>
+    <color name="floating_toolbox_border">#FF4F9CF9</color>
+    <color name="floating_toolbox_pill_text">#FFD2E4FF</color>
+    <color name="floating_toolbox_button_bg">#FF242B3D</color>
+    <color name="floating_toolbox_white">#FFFFFFFF</color>
+</resources>

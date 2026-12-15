@@ -20,7 +20,19 @@ class WifiShareService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val container = (application as VidyohatekApp).container
+        createNotificationChannel()
+
         if (intent?.action == ACTION_STOP) {
+            val stopNotif = buildNotification("")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(
+                    NOTIFICATION_ID,
+                    stopNotif,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, stopNotif)
+            }
             container.localWifiServer.stop()
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
@@ -28,7 +40,6 @@ class WifiShareService : Service() {
         }
 
         val state = container.localWifiServer.start()
-        createNotificationChannel()
         val notification = buildNotification(state.serverUrl)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {

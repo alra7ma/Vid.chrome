@@ -24,7 +24,7 @@ import androidx.room.RoomDatabase
         ClipboardLinkEntity::class
     ],
     version = 3,
-    exportSchema = false
+    exportSchema = true
 )
 abstract class VidyohatekDatabase : RoomDatabase() {
     abstract fun projectDraftDao(): ProjectDraftDao
@@ -52,8 +52,7 @@ abstract class VidyohatekDatabase : RoomDatabase() {
                     context.applicationContext,
                     VidyohatekDatabase::class.java,
                     "vidyohatek_studio.db"
-                ).fallbackToDestructiveMigration(dropAllTables = true)
-                    .build()
+                ).build()
                     .also { INSTANCE = it }
             }
         }

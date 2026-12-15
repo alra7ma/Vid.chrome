@@ -86,22 +86,13 @@ jobs:
             echo "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > "$RUNNER_TEMP/my-upload-key.jks"
             echo "mode=release" >> "$GITHUB_OUTPUT"
             echo "KEYSTORE_PATH=$RUNNER_TEMP/my-upload-key.jks" >> "$GITHUB_ENV"
-          else
-            if [ -f "debug.keystore.base64" ]; then
-              tr -d '\r\n ' < debug.keystore.base64 | base64 -d > debug.keystore
-            fi
-            if [ ! -s "debug.keystore" ]; then
-              keytool -genkeypair -v \
-                -keystore debug.keystore \
-                -storepass android \
-                -alias androiddebugkey \
-                -keypass android \
-                -keyalg RSA \
-                -keysize 2048 \
-                -validity 10000 \
-                -dname "CN=Android Debug,O=Android,C=US"
-            fi
+          elif [ -f "debug.keystore.base64" ]; then
+            echo "::warning::Release signing secrets missing; building with committed debug.keystore.base64 for consistent in-place upgrades."
+            tr -d '\r\n ' < debug.keystore.base64 | base64 -d > debug.keystore
             echo "mode=debug" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Neither release signing secrets nor debug.keystore.base64 were found. Cannot guarantee upgrade-compatible APK signature."
+            exit 1
           fi
 
       - name: Compute Auto-Incrementing Version

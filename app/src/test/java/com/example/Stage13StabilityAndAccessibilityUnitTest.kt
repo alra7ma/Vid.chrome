@@ -16,40 +16,41 @@ import com.example.core.util.StorageCheckResult
 import com.example.core.util.StoragePreflightGuard
 import com.example.core.util.ThumbnailBitmapPoolAndCache
 import com.example.core.util.ltrIsolate
-import com.example.data.audio.AudioCodecAndTagEngine
-import com.example.data.downloader.AudioTargetFormat
-import com.example.data.downloader.DownloadMode
-import com.example.data.downloader.HlsDashMuxerEngine
-import com.example.data.downloader.NetworkClientProvider
-import com.example.data.downloader.YoutubeDlEngine
+import com.example.data.local.audio.AudioCodecAndTagEngine
+import com.example.data.model.AudioTargetFormat
+import com.example.data.model.DownloadMode
+import com.example.data.remote.downloader.HlsDashMuxerEngine
+import com.example.data.remote.downloader.NetworkClientProvider
+import com.example.data.remote.downloader.YoutubeDlEngine
 import com.example.data.local.db.VidyohatekDatabase
 import com.example.data.local.prefs.SettingsDataStore
-import com.example.data.media.DeviceVideoScanner
-import com.example.data.media.DuplicateDetectorEngine
-import com.example.data.media.HardwareCodecInspector
-import com.example.data.media.MediaPermissionsManager
-import com.example.data.media.StorageAnalyzer
+import com.example.data.local.media.DeviceVideoScanner
+import com.example.data.local.media.DuplicateDetectorEngine
+import com.example.data.local.media.HardwareCodecInspector
+import com.example.data.local.media.MediaPermissionsManager
+import com.example.data.local.media.StorageAnalyzer
+import com.example.data.repository.DownloaderGateway
 import com.example.data.repository.MediaRepository
 import com.example.data.repository.StudioRepository
-import com.example.data.stage8.CanvasVideoCreationEngine
-import com.example.data.stage8.CompressionResolutionPreset
-import com.example.data.stage8.LosslessVideoToolsEngine
-import com.example.data.stage8.SmartCompressorEngine
-import com.example.data.stage8.VideoCompressionCodec
-import com.example.data.stage9.TargetSocialPlatform
-import com.example.data.stage9.VideoDoctorAndComplianceEngine
-import com.example.data.stage9.VisualDiffAndOcrEngine
-import com.example.data.tasks.TaskCenterManager
-import com.example.domain.model.SmartAlbumType
-import com.example.domain.model.SortOption
+import com.example.data.local.stage8.CanvasVideoCreationEngine
+import com.example.data.model.CompressionResolutionPreset
+import com.example.data.local.stage8.LosslessVideoToolsEngine
+import com.example.data.local.stage8.SmartCompressorEngine
+import com.example.data.model.VideoCompressionCodec
+import com.example.data.model.TargetSocialPlatform
+import com.example.data.local.stage9.VideoDoctorAndComplianceEngine
+import com.example.data.local.stage9.VisualDiffAndOcrEngine
+import com.example.data.local.tasks.TaskCenterManager
+import com.example.data.model.SmartAlbumType
+import com.example.data.model.SortOption
 import com.example.service.FloatingToolboxService
-import com.example.ui.navigation.AppRoute
-import com.example.ui.navigation.DeepLinkAndIntentParser
-import com.example.ui.screens.downloader.DownloaderViewModel
-import com.example.ui.screens.gallery.GalleryViewModel
-import com.example.ui.screens.stage8.SmartCompressorTab
-import com.example.ui.screens.stage8.SmartCompressorViewModel
-import com.example.ui.screens.stage9.VideoDoctorViewModel
+import com.example.core.ui.AppRoute
+import com.example.core.ui.DeepLinkAndIntentParser
+import com.example.feature.downloader.DownloaderViewModel
+import com.example.feature.gallery.GalleryViewModel
+import com.example.feature.compressor.SmartCompressorTab
+import com.example.feature.compressor.SmartCompressorViewModel
+import com.example.feature.videodoctor.VideoDoctorViewModel
 import com.example.worker.DownloadWorkScheduler
 import com.example.worker.Stage8BatchScheduler
 import kotlinx.coroutines.Dispatchers
@@ -356,6 +357,7 @@ class Stage13StabilityAndAccessibilityUnitTest {
         val netProvider = NetworkClientProvider()
         val ytDl = YoutubeDlEngine(context, netProvider, HlsDashMuxerEngine(netProvider))
         val dlScheduler = DownloadWorkScheduler(context, db.downloadHistoryDao(), settingsStore)
+        val dlGateway = DownloaderGateway(context)
         val dlVm1 = DownloaderViewModel(
             youtubeDlEngine = ytDl,
             downloadWorkScheduler = dlScheduler,
@@ -363,7 +365,7 @@ class Stage13StabilityAndAccessibilityUnitTest {
             clipboardLinkDao = db.clipboardLinkDao(),
             playlistWatchDao = db.playlistWatchDao(),
             studioRepository = studioRepo,
-            appContext = context,
+            downloaderGateway = dlGateway,
             savedStateHandle = dlHandle
         )
         dlVm1.updateUrlInput("https://example.org/stream.m3u8")
@@ -379,7 +381,7 @@ class Stage13StabilityAndAccessibilityUnitTest {
             clipboardLinkDao = db.clipboardLinkDao(),
             playlistWatchDao = db.playlistWatchDao(),
             studioRepository = studioRepo,
-            appContext = context,
+            downloaderGateway = dlGateway,
             savedStateHandle = dlHandle
         )
         assertEquals("https://example.org/stream.m3u8", dlVm2.uiState.value.urlInput)
@@ -430,12 +432,12 @@ class Stage13StabilityAndAccessibilityUnitTest {
         val canvasEngine = CanvasVideoCreationEngine(context, audioEngine, lossless)
         val diffEngine = VisualDiffAndOcrEngine(context, canvasEngine)
 
-        val docVm1 = VideoDoctorViewModel(context, studioRepo, docEngine, diffEngine, taskManager, docHandle)
+        val docVm1 = VideoDoctorViewModel(studioRepo, docEngine, diffEngine, taskManager, docHandle)
         docVm1.selectTab(1)
         docVm1.selectPlatform(TargetSocialPlatform.TIKTOK)
         docVm1.updateAudioSyncOffsetMs(-350)
 
-        val docVm2 = VideoDoctorViewModel(context, studioRepo, docEngine, diffEngine, taskManager, docHandle)
+        val docVm2 = VideoDoctorViewModel(studioRepo, docEngine, diffEngine, taskManager, docHandle)
         assertEquals(1, docVm2.uiState.value.selectedTab)
         assertEquals(TargetSocialPlatform.TIKTOK, docVm2.uiState.value.selectedPlatform)
         assertEquals(-350, docVm2.uiState.value.audioSyncOffsetMs)

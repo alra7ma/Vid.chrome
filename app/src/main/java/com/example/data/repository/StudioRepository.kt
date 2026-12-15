@@ -19,7 +19,7 @@ import com.example.data.local.db.VaultItemDao
 import com.example.data.local.db.VaultItemEntity
 import com.example.data.local.prefs.SettingsDataStore
 import com.example.data.local.prefs.UserSettings
-import com.example.ui.theme.AppThemeMode
+import com.example.core.theme.AppThemeMode
 import kotlinx.coroutines.flow.Flow
 
 class StudioRepository(
@@ -167,4 +167,7 @@ class StudioRepository(
 
     suspend fun clearVaultPinCredential() =
         settingsDataStore.clearVaultPinCredential()
+
+    suspend fun setLiveWallpaperConfig(uriString: String, muted: Boolean) =
+        settingsDataStore.setLiveWallpaperConfig(uriString, muted)
 }

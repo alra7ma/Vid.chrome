@@ -12,12 +12,23 @@ import androidx.work.ForegroundInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.example.VidyohatekApp
-import com.example.data.downloader.AudioTargetFormat
-import com.example.data.downloader.DownloadMode
-import com.example.data.downloader.DownloadRequestSpec
-import com.example.data.tasks.TaskCategory
+import com.example.data.model.AudioTargetFormat
+import com.example.data.model.DownloadMode
+import com.example.data.model.DownloadRequestSpec
+import com.example.data.model.ExecutedDownloadOutput
+import com.example.data.model.TaskCategory
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.launch
+
+private data class DownloadProgressUpdate(
+    val percent: Int,
+    val downloadedBytes: Long,
+    val totalBytes: Long,
+    val speed: String,
+    val eta: String
+)
 
 class DownloadWorker(
     appContext: Context,
@@ -80,7 +91,7 @@ class DownloadWorker(
         val settings = container.settingsDataStore.settingsFlow.first()
         val processId = "yt_${historyId}_${id.toString().take(8)}"
 
-        container.downloadHistoryDao().updateProgress(
+        container.database.downloadHistoryDao().updateProgress(
             id = historyId,
             status = "DOWNLOADING",
             percent = 1,
@@ -90,51 +101,62 @@ class DownloadWorker(
             eta = ""
         )
 
-        var execOutcome: kotlin.Result<com.example.data.downloader.ExecutedDownloadOutput> =
-            kotlin.Result.failure(IllegalStateException("لم يبدأ التنزيل"))
-
-        DownloadWorkScheduler.runWithConcurrencyLimit(settings.dlMaxConcurrent) {
-            if (isStopped) return@runWithConcurrencyLimit
-            execOutcome = runBlocking {
-                container.youtubeDlEngine.executeDownload(
-                    spec = spec,
-                    settings = settings,
-                    processId = processId,
-                    isCancelled = { isStopped },
-                    onProgress = { pct, dlBytes, totalBytes, speed, eta ->
-                        runBlocking {
-                            container.downloadHistoryDao().updateProgress(
+        val execOutcome: kotlin.Result<ExecutedDownloadOutput> =
+            DownloadWorkScheduler.runWithConcurrencyLimit(settings.dlMaxConcurrent) {
+                if (isStopped) {
+                    return@runWithConcurrencyLimit kotlin.Result.failure(IllegalStateException("تم إلغاء التنزيل"))
+                }
+                coroutineScope {
+                    val progressChannel = Channel<DownloadProgressUpdate>(Channel.CONFLATED)
+                    val progressJob = launch {
+                        for (update in progressChannel) {
+                            container.database.downloadHistoryDao().updateProgress(
                                 id = historyId,
                                 status = "DOWNLOADING",
-                                percent = pct,
-                                downloadedBytes = dlBytes,
-                                totalBytes = totalBytes,
-                                speed = speed,
-                                eta = eta
+                                percent = update.percent,
+                                downloadedBytes = update.downloadedBytes,
+                                totalBytes = update.totalBytes,
+                                speed = update.speed,
+                                eta = update.eta
                             )
                         }
-                        val statusSub = listOfNotNull(
-                            "$pct%",
-                            speed.takeIf { it.isNotBlank() },
-                            eta.takeIf { it.isNotBlank() }?.let { "متبقي $it" }
-                        ).joinToString(" • ")
-
-                        container.taskCenterManager.updateTask(
-                            taskId,
-                            (pct / 100f).coerceIn(0f, 1f),
-                            statusSub
-                        )
-                        updateNotification(notifId, title, pct, statusSub)
                     }
-                )
+                    try {
+                        container.youtubeDlEngine.executeDownload(
+                            spec = spec,
+                            settings = settings,
+                            processId = processId,
+                            isCancelled = { isStopped },
+                            onProgress = { pct, dlBytes, totalBytes, speed, eta ->
+                                progressChannel.trySend(
+                                    DownloadProgressUpdate(pct, dlBytes, totalBytes, speed, eta)
+                                )
+                                val statusSub = listOfNotNull(
+                                    "$pct%",
+                                    speed.takeIf { it.isNotBlank() },
+                                    eta.takeIf { it.isNotBlank() }?.let { "متبقي $it" }
+                                ).joinToString(" • ")
+
+                                container.taskCenterManager.updateTask(
+                                    taskId,
+                                    (pct / 100f).coerceIn(0f, 1f),
+                                    statusSub
+                                )
+                                updateNotification(notifId, title, pct, statusSub)
+                            }
+                        )
+                    } finally {
+                        progressChannel.close()
+                        progressJob.join()
+                    }
+                }
             }
-        }
 
         val notifMgr = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
         return execOutcome.fold(
             onSuccess = { out ->
-                container.downloadHistoryDao().updateDownloadResult(
+                container.database.downloadHistoryDao().updateDownloadResult(
                     id = historyId,
                     status = "COMPLETED",
                     localUri = out.primaryLocalUri,
@@ -158,7 +180,7 @@ class DownloadWorker(
             onFailure = { err ->
                 if (isStopped) {
                     container.youtubeDlEngine.cancelProcess(processId)
-                    container.downloadHistoryDao().updateFailure(historyId, "CANCELLED", "تم إيقاف/إلغاء التنزيل")
+                    container.database.downloadHistoryDao().updateFailure(historyId, "CANCELLED", "تم إيقاف/إلغاء التنزيل")
                     container.taskCenterManager.finishTask(
                         id = taskId,
                         taskType = "DOWNLOAD",
@@ -169,7 +191,7 @@ class DownloadWorker(
                     Result.failure()
                 } else {
                     val msg = err.localizedMessage ?: "تعذر إتمام التنزيل"
-                    container.downloadHistoryDao().updateFailure(historyId, "FAILED", msg)
+                    container.database.downloadHistoryDao().updateFailure(historyId, "FAILED", msg)
                     container.taskCenterManager.finishTask(
                         id = taskId,
                         taskType = "DOWNLOAD",

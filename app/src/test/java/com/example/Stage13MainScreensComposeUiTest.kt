@@ -22,25 +22,27 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.local.db.VidyohatekDatabase
 import com.example.data.local.prefs.SettingsDataStore
-import com.example.data.media.DeviceVideoScanner
-import com.example.data.media.DuplicateDetectorEngine
-import com.example.data.media.HardwareCodecInspector
-import com.example.data.media.MediaPermissionsManager
-import com.example.data.media.StorageAnalyzer
+import com.example.data.local.media.DeviceVideoScanner
+import com.example.data.local.media.DuplicateDetectorEngine
+import com.example.data.local.media.HardwareCodecInspector
+import com.example.data.local.media.MediaPermissionsManager
+import com.example.data.local.media.StorageAnalyzer
 import com.example.data.repository.MediaRepository
 import com.example.data.repository.StudioRepository
-import com.example.data.stage11.PrivateVaultEngine
-import com.example.data.stage11.SmartCleanerAndBackupEngine
-import com.example.data.stage11.ThermalAndBatteryGuard
-import com.example.data.tasks.TaskCenterManager
-import com.example.ui.screens.gallery.GalleryScreen
-import com.example.ui.screens.gallery.GalleryViewModel
-import com.example.ui.screens.settings.SettingsScreen
-import com.example.ui.screens.settings.SettingsViewModel
-import com.example.ui.screens.studio.StudioScreen
-import com.example.ui.screens.studio.StudioViewModel
-import com.example.ui.screens.tools.ToolsHubScreen
-import com.example.ui.theme.VidyohatekTheme
+import com.example.data.repository.SystemServiceGateway
+import com.example.data.local.stage11.PrivateVaultEngine
+import com.example.data.local.stage11.SmartCleanerAndBackupEngine
+import com.example.data.local.stage11.ThermalAndBatteryGuard
+import com.example.data.local.tasks.TaskCenterManager
+import com.example.core.ui.VidyohatekRoadmapStages
+import com.example.feature.gallery.GalleryScreen
+import com.example.feature.gallery.GalleryViewModel
+import com.example.feature.settings.SettingsScreen
+import com.example.feature.settings.SettingsViewModel
+import com.example.feature.studio.StudioScreen
+import com.example.feature.studio.StudioViewModel
+import com.example.feature.tools.ToolsHubScreen
+import com.example.core.theme.VidyohatekTheme
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -136,8 +138,7 @@ class Stage13MainScreensComposeUiTest {
                     onOpenLargeFiles = {},
                     onOpenCodecInspector = {},
                     onOpenEditor = { openedEditor = true },
-                    onOpenCompressor = { openedCompressor = true },
-                    onOpenRoadmapStage = {}
+                    onOpenCompressor = { openedCompressor = true }
                 )
             }
         }
@@ -145,7 +146,7 @@ class Stage13MainScreensComposeUiTest {
 
         assertEquals(LayoutDirection.Rtl, observedLayoutDirection)
         composeTestRule.onNodeWithTag("studio_screen_list").assertIsDisplayed()
-        composeTestRule.onNodeWithText("استوديو فيديوهاتك • المرحلة \u2066${com.example.ui.navigation.VidyohatekRoadmapStages.count { it.isCompleted }}\u2069").assertIsDisplayed()
+        composeTestRule.onNodeWithText("استوديو فيديوهاتك • المرحلة \u2066${VidyohatekRoadmapStages.count { it.isCompleted }}\u2069").assertIsDisplayed()
 
         // Open quick draft dialog, enter Arabic title, and save into Room
         composeTestRule.onNodeWithTag("hero_new_draft_button").performClick()
@@ -239,8 +240,7 @@ class Stage13MainScreensComposeUiTest {
                     onOpenDuplicates = {},
                     onOpenStorageDashboard = {},
                     onOpenLargeFiles = {},
-                    onOpenCodecInspector = {},
-                    onOpenRoadmapStage = {}
+                    onOpenCodecInspector = {}
                 )
             }
         }
@@ -278,7 +278,7 @@ class Stage13MainScreensComposeUiTest {
             vaultEngine = vaultEngine
         )
         val settingsVm = SettingsViewModel(
-            context = context,
+            systemServiceGateway = SystemServiceGateway(context),
             studioRepository = studioRepo,
             mediaRepository = mediaRepo,
             thermalGuard = thermalGuard,

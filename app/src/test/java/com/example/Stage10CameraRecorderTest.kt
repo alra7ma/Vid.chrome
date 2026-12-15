@@ -11,11 +11,11 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.data.local.db.PrompterSceneEntity
 import com.example.data.local.db.PrompterScriptEntity
 import com.example.data.local.db.VidyohatekDatabase
-import com.example.data.stage10.CameraAndSensorTelemetryEngine
-import com.example.data.stage10.SelfieSegMode
-import com.example.data.stage10.SelfieSegmentationEngine
+import com.example.data.local.stage10.CameraAndSensorTelemetryEngine
+import com.example.data.model.SelfieSegMode
+import com.example.data.local.stage10.SelfieSegmentationEngine
 import com.example.service.ScreenRecordService
-import com.example.ui.navigation.VidyohatekRoadmapStages
+import com.example.core.ui.VidyohatekRoadmapStages
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

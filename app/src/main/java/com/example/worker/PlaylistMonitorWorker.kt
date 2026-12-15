@@ -4,8 +4,8 @@ import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.example.VidyohatekApp
-import com.example.data.downloader.DownloadMode
-import com.example.data.downloader.DownloadRequestSpec
+import com.example.data.model.DownloadMode
+import com.example.data.model.DownloadRequestSpec
 import kotlinx.coroutines.flow.first
 import org.json.JSONArray
 

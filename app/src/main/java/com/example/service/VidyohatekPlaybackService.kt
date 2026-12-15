@@ -33,7 +33,8 @@ class VidyohatekPlaybackService : MediaSessionService() {
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? {
-        return mediaSession
+        val isAllowed = controllerInfo.packageName == packageName || controllerInfo.isTrusted
+        return if (isAllowed) mediaSession else null
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {

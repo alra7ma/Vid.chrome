@@ -7,43 +7,43 @@ import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
-import com.example.data.audio.AudioCodecAndTagEngine
-import com.example.data.audio.AudiogramVideoGenerator
-import com.example.data.downloader.DownloadMode
-import com.example.data.downloader.DownloadRequestSpec
-import com.example.data.downloader.HlsDashMuxerEngine
-import com.example.data.downloader.NetworkClientProvider
-import com.example.data.downloader.YoutubeDlEngine
-import com.example.data.editor.Media3VideoEditorEngine
-import com.example.data.editor.VideoAnalyzerEngine
+import com.example.data.local.audio.AudioCodecAndTagEngine
+import com.example.data.local.audio.AudiogramVideoGenerator
 import com.example.data.local.db.VidyohatekDatabase
+import com.example.data.local.editor.Media3VideoEditorEngine
+import com.example.data.local.editor.VideoAnalyzerEngine
+import com.example.data.local.media.DeviceVideoScanner
+import com.example.data.local.media.DuplicateDetectorEngine
+import com.example.data.local.media.HardwareCodecInspector
+import com.example.data.local.media.MediaPermissionsManager
+import com.example.data.local.media.StorageAnalyzer
+import com.example.data.local.player.ClipAndGifExporter
+import com.example.data.local.player.FrameColorEngine
 import com.example.data.local.prefs.SettingsDataStore
-import com.example.data.media.DeviceVideoScanner
-import com.example.data.media.DuplicateDetectorEngine
-import com.example.data.media.HardwareCodecInspector
-import com.example.data.media.MediaPermissionsManager
-import com.example.data.media.StorageAnalyzer
-import com.example.data.network.DlnaMediaCaster
-import com.example.data.network.LocalWifiHttpServer
-import com.example.data.player.ClipAndGifExporter
-import com.example.data.player.FrameColorEngine
+import com.example.data.local.stage10.ReactionAndMultiTakeEngine
+import com.example.data.local.stage10.SelfieSegmentationEngine
+import com.example.data.local.stage11.AesZipShareEngine
+import com.example.data.local.stage11.PrivateVaultEngine
+import com.example.data.local.stage11.SmartCleanerAndBackupEngine
+import com.example.data.local.stage11.ThermalAndBatteryGuard
+import com.example.data.local.stage8.AutoFolderHighlightPlanner
+import com.example.data.local.stage8.CanvasVideoCreationEngine
+import com.example.data.local.stage8.LosslessVideoToolsEngine
+import com.example.data.local.stage8.SmartCompressorEngine
+import com.example.data.local.stage9.GifWebpAndThumbnailEngine
+import com.example.data.local.stage9.VideoDoctorAndComplianceEngine
+import com.example.data.local.stage9.VisualDiffAndOcrEngine
+import com.example.data.local.tasks.AutomationPipelineRunner
+import com.example.data.local.tasks.TaskCenterManager
+import com.example.data.model.DownloadMode
+import com.example.data.model.DownloadRequestSpec
+import com.example.data.remote.downloader.HlsDashMuxerEngine
+import com.example.data.remote.downloader.NetworkClientProvider
+import com.example.data.remote.downloader.YoutubeDlEngine
+import com.example.data.remote.network.DlnaMediaCaster
+import com.example.data.remote.network.LocalWifiHttpServer
 import com.example.data.repository.MediaRepository
 import com.example.data.repository.StudioRepository
-import com.example.data.stage8.AutoFolderHighlightPlanner
-import com.example.data.stage8.CanvasVideoCreationEngine
-import com.example.data.stage8.LosslessVideoToolsEngine
-import com.example.data.stage8.SmartCompressorEngine
-import com.example.data.stage9.GifWebpAndThumbnailEngine
-import com.example.data.stage9.VideoDoctorAndComplianceEngine
-import com.example.data.stage9.VisualDiffAndOcrEngine
-import com.example.data.stage10.ReactionAndMultiTakeEngine
-import com.example.data.stage10.SelfieSegmentationEngine
-import com.example.data.stage11.AesZipShareEngine
-import com.example.data.stage11.PrivateVaultEngine
-import com.example.data.stage11.SmartCleanerAndBackupEngine
-import com.example.data.stage11.ThermalAndBatteryGuard
-import com.example.data.tasks.AutomationPipelineRunner
-import com.example.data.tasks.TaskCenterManager
 import com.example.worker.DownloadWorkScheduler
 import com.example.worker.Stage8BatchScheduler
 import kotlinx.coroutines.CoroutineScope
@@ -93,45 +93,20 @@ class AppContainer(context: Context) {
         )
     }
 
-    // Stage 2 Services & Engines
-    val taskCenterManager: TaskCenterManager by lazy {
-        TaskCenterManager(database.taskLogDao())
-    }
+    val taskCenterManager: TaskCenterManager by lazy { TaskCenterManager(database.taskLogDao()) }
+    val frameColorEngine: FrameColorEngine by lazy { FrameColorEngine(appContext) }
+    val clipAndGifExporter: ClipAndGifExporter by lazy { ClipAndGifExporter(appContext) }
+    val sharedExoPlayer: ExoPlayer by lazy { createSharedExoPlayer() }
 
-    val frameColorEngine: FrameColorEngine by lazy {
-        FrameColorEngine(appContext)
-    }
-
-    val clipAndGifExporter: ClipAndGifExporter by lazy {
-        ClipAndGifExporter(appContext)
-    }
-
-    val sharedExoPlayer: ExoPlayer by lazy {
-        createSharedExoPlayer()
-    }
-
-    // Stage 3: Super Downloader Engines & WorkManager Scheduler
-    val networkClientProvider: NetworkClientProvider by lazy {
-        NetworkClientProvider()
-    }
-
-    val hlsDashMuxerEngine: HlsDashMuxerEngine by lazy {
-        HlsDashMuxerEngine(networkClientProvider)
-    }
-
+    val networkClientProvider: NetworkClientProvider by lazy { NetworkClientProvider() }
+    val hlsDashMuxerEngine: HlsDashMuxerEngine by lazy { HlsDashMuxerEngine(networkClientProvider) }
     val youtubeDlEngine: YoutubeDlEngine by lazy {
         YoutubeDlEngine(appContext, networkClientProvider, hlsDashMuxerEngine)
     }
 
     val downloadWorkScheduler: DownloadWorkScheduler by lazy {
-        DownloadWorkScheduler(
-            context = appContext,
-            downloadHistoryDao = database.downloadHistoryDao(),
-            settingsDataStore = settingsDataStore
-        )
+        DownloadWorkScheduler(appContext, database.downloadHistoryDao(), settingsDataStore)
     }
-
-    fun downloadHistoryDao() = database.downloadHistoryDao()
 
     val localWifiServer: LocalWifiHttpServer by lazy {
         LocalWifiHttpServer(
@@ -156,11 +131,7 @@ class AppContainer(context: Context) {
     }
 
     val dlnaMediaCaster: DlnaMediaCaster by lazy {
-        DlnaMediaCaster(
-            context = appContext,
-            localWifiServer = localWifiServer,
-            taskCenterManager = taskCenterManager
-        )
+        DlnaMediaCaster(appContext, localWifiServer, taskCenterManager)
     }
 
     val automationPipelineRunner: AutomationPipelineRunner by lazy {
@@ -176,80 +147,56 @@ class AppContainer(context: Context) {
         )
     }
 
-    // Stage 4: Multi-Track Video Editor Engines
-    val videoAnalyzerEngine: VideoAnalyzerEngine by lazy {
-        VideoAnalyzerEngine(appContext)
-    }
-
+    val videoAnalyzerEngine: VideoAnalyzerEngine by lazy { VideoAnalyzerEngine(appContext) }
     val media3VideoEditorEngine: Media3VideoEditorEngine by lazy {
         Media3VideoEditorEngine(appContext, videoAnalyzerEngine)
     }
 
-    // Stage 7: Full Audio Engineering & Creative Studio
-    val audioCodecAndTagEngine: AudioCodecAndTagEngine by lazy {
-        AudioCodecAndTagEngine(appContext)
-    }
-
+    val audioCodecAndTagEngine: AudioCodecAndTagEngine by lazy { AudioCodecAndTagEngine(appContext) }
     val audiogramVideoGenerator: AudiogramVideoGenerator by lazy {
         AudiogramVideoGenerator(appContext, audioCodecAndTagEngine)
     }
 
-    // Stage 8: Auto Content Creation, Smart Compressor & Lossless Tools
     val losslessVideoToolsEngine: LosslessVideoToolsEngine by lazy {
         LosslessVideoToolsEngine(appContext, audioCodecAndTagEngine)
     }
-
     val smartCompressorEngine: SmartCompressorEngine by lazy {
         SmartCompressorEngine(appContext, losslessVideoToolsEngine)
     }
-
     val autoFolderHighlightPlanner: AutoFolderHighlightPlanner by lazy {
         AutoFolderHighlightPlanner(appContext, losslessVideoToolsEngine)
     }
-
     val canvasVideoCreationEngine: CanvasVideoCreationEngine by lazy {
         CanvasVideoCreationEngine(appContext, audioCodecAndTagEngine, losslessVideoToolsEngine)
     }
+    val stage8BatchScheduler: Stage8BatchScheduler by lazy { Stage8BatchScheduler(appContext) }
 
-    val stage8BatchScheduler: Stage8BatchScheduler by lazy {
-        Stage8BatchScheduler(appContext)
-    }
-
-    // Stage 9: Video Doctor, Compliance, Visual Diff, OCR, GIF/WebP & Thumbnail Studio
     val videoDoctorAndComplianceEngine: VideoDoctorAndComplianceEngine by lazy {
         VideoDoctorAndComplianceEngine(appContext, losslessVideoToolsEngine)
     }
-
     val visualDiffAndOcrEngine: VisualDiffAndOcrEngine by lazy {
         VisualDiffAndOcrEngine(appContext, canvasVideoCreationEngine)
     }
-
     val gifWebpAndThumbnailEngine: GifWebpAndThumbnailEngine by lazy {
         GifWebpAndThumbnailEngine(appContext)
     }
 
-    // Stage 10: Capture, Teleprompter, Screen Recorder, Clapperboard & Offline Selfie Segmentation
     val selfieSegmentationEngine: SelfieSegmentationEngine by lazy {
         SelfieSegmentationEngine(appContext, losslessVideoToolsEngine)
     }
-
     val reactionAndMultiTakeEngine: ReactionAndMultiTakeEngine by lazy {
         ReactionAndMultiTakeEngine(appContext, audioCodecAndTagEngine, losslessVideoToolsEngine)
     }
 
-    // Stage 11: Security, Vault, AES Encrypted ZIP, Thermal Guard, Smart Cleaner & Full Backup
     val privateVaultEngine: PrivateVaultEngine by lazy {
         PrivateVaultEngine(appContext, database.vaultItemDao())
     }
-
     val aesZipShareEngine: AesZipShareEngine by lazy {
         AesZipShareEngine(appContext, privateVaultEngine)
     }
-
     val thermalAndBatteryGuard: ThermalAndBatteryGuard by lazy {
         ThermalAndBatteryGuard(appContext)
     }
-
     val smartCleanerAndBackupEngine: SmartCleanerAndBackupEngine by lazy {
         SmartCleanerAndBackupEngine(
             context = appContext,
@@ -258,6 +205,16 @@ class AppContainer(context: Context) {
             codecInspector = codecInspector,
             thermalGuard = thermalAndBatteryGuard,
             vaultEngine = privateVaultEngine
+        )
+    }
+
+    val gateways: GatewayContainer by lazy {
+        GatewayContainer(
+            context = appContext,
+            appScope = appScope,
+            audioCodecAndTagEngine = audioCodecAndTagEngine,
+            audiogramVideoGenerator = audiogramVideoGenerator,
+            videoAnalyzerEngine = videoAnalyzerEngine
         )
     }
 

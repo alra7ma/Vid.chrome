@@ -12,4 +12,13 @@
     <files-path
         name="shared_files"
         path="exports/" />
+    <files-path
+        name="screen_records"
+        path="screen_records_staging/" />
+    <external-files-path
+        name="ext_downloads"
+        path="Download/Vidyohatek/" />
+    <external-files-path
+        name="ext_movies"
+        path="Movies/Vidyohatek/" />
 </paths>

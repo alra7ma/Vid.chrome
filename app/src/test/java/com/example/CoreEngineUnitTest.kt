@@ -1,10 +1,10 @@
 package com.example
 
 import com.example.core.util.FormatUtils
-import com.example.data.media.DuplicateDetectorEngine
-import com.example.data.media.StorageAnalyzer
-import com.example.domain.model.VideoItem
-import com.example.domain.model.VideoOrientation
+import com.example.data.local.media.DuplicateDetectorEngine
+import com.example.data.local.media.StorageAnalyzer
+import com.example.data.model.VideoItem
+import com.example.data.model.VideoOrientation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

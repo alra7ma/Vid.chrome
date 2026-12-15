@@ -1,9 +1,5 @@
 package com.example.core.util
 
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.unit.LayoutDirection
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -12,11 +8,6 @@ import kotlin.math.roundToInt
  * inside RTL Arabic text so punctuation and digits never flip visually.
  */
 fun ltrIsolate(value: String): String = "\u2066$value\u2069"
-
-@Composable
-fun LtrContent(content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr, content = content)
-}
 
 object FormatUtils {
 

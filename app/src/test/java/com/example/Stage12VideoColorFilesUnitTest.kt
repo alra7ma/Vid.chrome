@@ -2,29 +2,29 @@ package com.example
 
 import android.graphics.Bitmap
 import android.graphics.Color
-import com.example.data.downloader.HlsDashMuxerEngine
-import com.example.data.downloader.SubtitleConverter
-import com.example.data.downloader.YoutubeDlEngine
-import com.example.data.editor.ChapterMarker
-import com.example.data.editor.ColorMatchEngine
-import com.example.data.editor.CubeLutParser
-import com.example.data.editor.EditableSubtitleCue
-import com.example.data.editor.Media3VideoEditorEngine
-import com.example.data.editor.MotionOffsetSample
-import com.example.data.editor.NormalizedCropRect
-import com.example.data.editor.PerspectiveMath
-import com.example.data.editor.PerspectiveWarpCorners
-import com.example.data.editor.Stage6SubtitleEngine
-import com.example.data.editor.VideoAnalyzerEngine
-import com.example.data.media.DuplicateDetectorEngine
-import com.example.data.player.SubtitleParser
-import com.example.data.stage8.CompressionEstimator
-import com.example.data.stage8.CompressionResolutionPreset
-import com.example.data.stage8.LosslessVideoToolsEngine
-import com.example.data.stage8.VideoCompressionCodec
-import com.example.data.stage9.MediaHealthReport
-import com.example.data.stage9.TargetSocialPlatform
-import com.example.data.stage9.VideoDoctorAndComplianceEngine
+import com.example.data.remote.downloader.HlsDashMuxerEngine
+import com.example.data.remote.downloader.SubtitleConverter
+import com.example.data.remote.downloader.YoutubeDlEngine
+import com.example.data.model.ChapterMarker
+import com.example.data.local.editor.ColorMatchEngine
+import com.example.data.local.editor.CubeLutParser
+import com.example.data.model.EditableSubtitleCue
+import com.example.data.local.editor.Media3VideoEditorEngine
+import com.example.data.model.MotionOffsetSample
+import com.example.data.model.NormalizedCropRect
+import com.example.data.local.editor.PerspectiveMath
+import com.example.data.model.PerspectiveWarpCorners
+import com.example.data.local.editor.Stage6SubtitleEngine
+import com.example.data.local.editor.VideoAnalyzerEngine
+import com.example.data.local.media.DuplicateDetectorEngine
+import com.example.data.local.player.SubtitleParser
+import com.example.data.local.stage8.CompressionEstimator
+import com.example.data.model.CompressionResolutionPreset
+import com.example.data.local.stage8.LosslessVideoToolsEngine
+import com.example.data.model.VideoCompressionCodec
+import com.example.data.model.MediaHealthReport
+import com.example.data.model.TargetSocialPlatform
+import com.example.data.local.stage9.VideoDoctorAndComplianceEngine
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
@@ -614,7 +614,7 @@ class Stage12VideoColorFilesUnitTest {
 
     @Test
     fun stage12RoadmapEntry_isMarkedCompleted() {
-        val stage12 = com.example.ui.navigation.VidyohatekRoadmapStages.first { it.stageNumber == 12 }
+        val stage12 = com.example.core.ui.VidyohatekRoadmapStages.first { it.stageNumber == 12 }
         assertTrue(stage12.isCompleted)
     }
 }

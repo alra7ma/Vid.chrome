@@ -228,8 +228,9 @@ object StoragePreflightGuard {
         if (uriString.isBlank()) return 0L
         return runCatching {
             val uri = Uri.parse(uriString)
-            if (uri.scheme == "file" && !uri.path.isNullOrBlank()) {
-                File(uri.path!!).length().coerceAtLeast(0L)
+            val path = uri.path
+            if (uri.scheme == "file" && !path.isNullOrBlank()) {
+                File(path).length().coerceAtLeast(0L)
             } else {
                 context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length.coerceAtLeast(0L) } ?: 0L
             }

@@ -9,11 +9,11 @@ import androidx.work.WorkManager
 import com.example.core.util.ActionDebouncer
 import com.example.core.util.StorageCheckResult
 import com.example.core.util.StoragePreflightGuard
-import com.example.data.editor.EditorAspectRatio
-import com.example.data.stage8.BatchJobType
-import com.example.data.stage8.CompressionResolutionPreset
-import com.example.data.stage8.VideoCompressionCodec
-import com.example.data.stage8.VideoSplitMode
+import com.example.data.model.BatchJobType
+import com.example.data.model.CompressionResolutionPreset
+import com.example.data.model.EditorAspectRatio
+import com.example.data.model.VideoCompressionCodec
+import com.example.data.model.VideoSplitMode
 import kotlinx.coroutines.flow.Flow
 import java.util.UUID
 

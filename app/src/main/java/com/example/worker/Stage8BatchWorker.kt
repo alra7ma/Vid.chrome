@@ -12,13 +12,13 @@ import androidx.work.Data
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import com.example.VidyohatekApp
-import com.example.data.editor.EditorAspectRatio
-import com.example.data.stage8.BatchJobType
-import com.example.data.stage8.CompressionResolutionPreset
-import com.example.data.stage8.LosslessOperationOutput
-import com.example.data.stage8.VideoCompressionCodec
-import com.example.data.stage8.VideoSplitMode
-import com.example.data.tasks.TaskCategory
+import com.example.data.model.BatchJobType
+import com.example.data.model.CompressionResolutionPreset
+import com.example.data.model.EditorAspectRatio
+import com.example.data.model.LosslessOperationOutput
+import com.example.data.model.TaskCategory
+import com.example.data.model.VideoCompressionCodec
+import com.example.data.model.VideoSplitMode
 import kotlinx.coroutines.flow.first
 import java.util.UUID
 

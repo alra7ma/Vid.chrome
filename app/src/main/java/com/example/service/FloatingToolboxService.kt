@@ -23,10 +23,11 @@ import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.R
 import com.example.VidyohatekApp
-import com.example.data.downloader.NetworkClientProvider
+import com.example.data.remote.downloader.NetworkClientProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -46,16 +47,6 @@ class FloatingToolboxService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
-            stopToolboxAndDisablePref()
-            return START_NOT_STICKY
-        }
-
-        if (!Settings.canDrawOverlays(this)) {
-            stopToolboxAndDisablePref()
-            return START_NOT_STICKY
-        }
-
         ensureNotificationChannel()
         val notification = buildForegroundNotification()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -66,6 +57,16 @@ class FloatingToolboxService : Service() {
             )
         } else {
             startForeground(NOTIFICATION_ID, notification)
+        }
+
+        if (intent?.action == ACTION_STOP) {
+            stopToolboxAndDisablePref()
+            return START_NOT_STICKY
+        }
+
+        if (!Settings.canDrawOverlays(this)) {
+            stopToolboxAndDisablePref()
+            return START_NOT_STICKY
         }
 
         if (rootOverlayView == null) {
@@ -86,6 +87,7 @@ class FloatingToolboxService : Service() {
             WindowManager.LayoutParams.TYPE_PHONE
         }
 
+        @Suppress("RtlHardcoded")
         val layoutParams = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -93,7 +95,8 @@ class FloatingToolboxService : Service() {
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply {
-            gravity = Gravity.TOP or Gravity.START
+            // Physical LEFT coordinates match rawX + dx even in RTL layouts
+            gravity = Gravity.TOP or Gravity.LEFT
             x = dpToPx(16)
             y = dpToPx(180)
         }
@@ -102,9 +105,9 @@ class FloatingToolboxService : Service() {
             orientation = LinearLayout.VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_RTL
             val bg = GradientDrawable().apply {
-                setColor(Color.parseColor("#E6161B26"))
+                setColor(ContextCompat.getColor(this@FloatingToolboxService, R.color.floating_toolbox_bg))
                 cornerRadius = dpToPx(18).toFloat()
-                setStroke(dpToPx(1), Color.parseColor("#FF4F9CF9"))
+                setStroke(dpToPx(1), ContextCompat.getColor(this@FloatingToolboxService, R.color.floating_toolbox_border))
             }
             background = bg
             setPadding(dpToPx(10), dpToPx(8), dpToPx(10), dpToPx(8))
@@ -122,18 +125,18 @@ class FloatingToolboxService : Service() {
 
         val handleView = TextView(this).apply {
             text = "⚡ أدوات فيديوهاتك"
-            setTextColor(Color.WHITE)
+            setTextColor(ContextCompat.getColor(this@FloatingToolboxService, R.color.floating_toolbox_white))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             setPadding(dpToPx(6), dpToPx(6), dpToPx(6), dpToPx(6))
         }
 
-        val toggleBtn = createIconPill("▾") {
+        val toggleBtn = createIconPill("▾", "طي أو توسيع الأدوات العائمة") {
             isExpanded = !isExpanded
             actionsColumn.visibility = if (isExpanded) View.VISIBLE else View.GONE
             (it as? TextView)?.text = if (isExpanded) "▾" else "▸"
         }
 
-        val closeBtn = createIconPill("✕") {
+        val closeBtn = createIconPill("✕", "إغلاق الأدوات العائمة") {
             stopToolboxAndDisablePref()
         }
 
@@ -201,15 +204,16 @@ class FloatingToolboxService : Service() {
         runCatching { wm.addView(container, layoutParams) }
     }
 
-    private fun createIconPill(label: String, onClick: (View) -> Unit): TextView {
+    private fun createIconPill(label: String, description: String, onClick: (View) -> Unit): TextView {
         return TextView(this).apply {
             text = label
-            setTextColor(Color.parseColor("#FFD2E4FF"))
+            contentDescription = description
+            setTextColor(ContextCompat.getColor(this@FloatingToolboxService, R.color.floating_toolbox_pill_text))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             gravity = Gravity.CENTER
-            minWidth = dpToPx(34)
-            minHeight = dpToPx(34)
-            setPadding(dpToPx(6), dpToPx(4), dpToPx(6), dpToPx(4))
+            minWidth = dpToPx(48)
+            minHeight = dpToPx(48)
+            setPadding(dpToPx(8), dpToPx(6), dpToPx(8), dpToPx(6))
             setOnClickListener(onClick)
         }
     }
@@ -217,11 +221,13 @@ class FloatingToolboxService : Service() {
     private fun createActionButton(title: String, onClick: () -> Unit): TextView {
         return TextView(this).apply {
             text = title
-            setTextColor(Color.WHITE)
+            setTextColor(ContextCompat.getColor(this@FloatingToolboxService, R.color.floating_toolbox_white))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            setPadding(dpToPx(10), dpToPx(8), dpToPx(10), dpToPx(8))
+            minHeight = dpToPx(48)
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dpToPx(12), dpToPx(10), dpToPx(12), dpToPx(10))
             val bg = GradientDrawable().apply {
-                setColor(Color.parseColor("#FF242B3D"))
+                setColor(ContextCompat.getColor(this@FloatingToolboxService, R.color.floating_toolbox_button_bg))
                 cornerRadius = dpToPx(10).toFloat()
             }
             background = bg
@@ -263,6 +269,7 @@ class FloatingToolboxService : Service() {
                     ?.updateStage11Preferences(floatingToolboxEnabled = false)
             }
         }
+        stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
 

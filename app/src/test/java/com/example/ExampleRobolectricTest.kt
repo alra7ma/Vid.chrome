@@ -5,7 +5,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.local.db.ProjectDraftEntity
 import com.example.data.local.db.VidyohatekDatabase
-import com.example.data.media.HardwareCodecInspector
+import com.example.data.local.media.HardwareCodecInspector
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After

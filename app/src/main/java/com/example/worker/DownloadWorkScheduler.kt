@@ -12,14 +12,15 @@ import androidx.work.WorkManager
 import com.example.core.util.ActionDebouncer
 import com.example.core.util.StorageCheckResult
 import com.example.core.util.StoragePreflightGuard
-import com.example.data.downloader.DownloadRequestSpec
-import com.example.data.downloader.NetworkClientProvider
 import com.example.data.local.db.DownloadHistoryDao
 import com.example.data.local.db.DownloadHistoryEntity
 import com.example.data.local.prefs.SettingsDataStore
+import com.example.data.model.DownloadMode
+import com.example.data.model.DownloadRequestSpec
+import com.example.data.remote.downloader.NetworkClientProvider
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Semaphore
 import java.util.UUID
-import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 
 sealed interface EnqueueDownloadOutcome {
@@ -153,10 +154,9 @@ class DownloadWorkScheduler(
 
     suspend fun resumeOrRetryDownload(existing: DownloadHistoryEntity): EnqueueDownloadOutcome {
         val parsedMode = runCatching {
-            com.example.data.downloader.DownloadMode.valueOf(existing.mode)
-        }.getOrDefault(com.example.data.downloader.DownloadMode.EDITOR_READY)
+            DownloadMode.valueOf(existing.mode)
+        }.getOrDefault(DownloadMode.EDITOR_READY)
 
-        // Reuse same row ID by clearing failure state and launching worker cleanly
         val settings = settingsDataStore.settingsFlow.first()
         downloadHistoryDao.updateProgress(
             id = existing.id,
@@ -230,15 +230,21 @@ class DownloadWorkScheduler(
         const val TAG_PLAYLIST_WATCH = "vidyohatek_playlist_watch"
         const val UNIQUE_PLAYLIST_MONITOR_WORK = "vidyohatek_periodic_playlist_monitor"
 
-        private val concurrencyGate = Semaphore(4)
+        private val concurrencyGate = Semaphore(permits = 4)
 
-        fun runWithConcurrencyLimit(maxConcurrent: Int, block: () -> Unit) {
+        suspend fun <T> runWithConcurrencyLimit(maxConcurrent: Int, block: suspend () -> T): T {
             val permitsNeeded = (5 - maxConcurrent.coerceIn(1, 4)).coerceIn(1, 4)
-            concurrencyGate.acquire(permitsNeeded)
+            var acquired = 0
             try {
-                block()
+                while (acquired < permitsNeeded) {
+                    concurrencyGate.acquire()
+                    acquired++
+                }
+                return block()
             } finally {
-                concurrencyGate.release(permitsNeeded)
+                repeat(acquired) {
+                    concurrencyGate.release()
+                }
             }
         }
     }
