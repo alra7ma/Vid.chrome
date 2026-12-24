@@ -2,7 +2,9 @@ package com.example.service
 
 import android.app.PendingIntent
 import android.content.Intent
+import androidx.annotation.OptIn
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.example.MainActivity
@@ -32,6 +34,7 @@ class VidyohatekPlaybackService : MediaSessionService() {
             .build()
     }
 
+    @OptIn(UnstableApi::class)
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? {
         val isAllowed = controllerInfo.packageName == packageName || controllerInfo.isTrusted
         return if (isAllowed) mediaSession else null
