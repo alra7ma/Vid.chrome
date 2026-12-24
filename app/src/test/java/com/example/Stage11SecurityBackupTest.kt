@@ -27,10 +27,12 @@ import com.example.core.ui.VidyohatekRoadmapStages
 import com.example.core.theme.AppThemeMode
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import androidx.core.content.FileProvider
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -40,6 +42,17 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class Stage11SecurityBackupTest {
+
+    @Before
+    fun resetFileProviderCache() {
+        runCatching {
+            val field = FileProvider::class.java.getDeclaredField("sCache")
+            field.isAccessible = true
+            val cache = field.get(null) as? MutableMap<*, *>
+            cache?.clear()
+        }
+    }
+
 
     @Test
     fun privateVault_encryptDecryptRoundtrip_noMediaIsolation_andPinPbkdf2() = runTest {

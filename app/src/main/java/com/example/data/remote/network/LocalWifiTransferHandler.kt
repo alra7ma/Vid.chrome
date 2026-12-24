@@ -284,12 +284,12 @@ internal class LocalWifiTransferHandler(
     }
 
     companion object {
-        fun sanitizeTransferFileName(raw: String): String {
-            val leaf = File(raw).name.trim()
-            val cleaned = leaf.replace(Regex("[^a-zA-Z0-9._\\-\\u0600-\\u06FF ]"), "_")
-                .trim('.')
-            return cleaned.ifBlank { "wifi_transfer_${System.currentTimeMillis()}.mp4" }.take(96)
-        }
+        fun sanitizeTransferFileName(raw: String): String =
+            MediaCodecCompatUtils.sanitizeSafeFileName(
+                raw = raw,
+                fallback = "wifi_transfer_${System.currentTimeMillis()}.mp4",
+                trimDots = true
+            )
 
         fun resolveConfinedTransferFile(baseDir: File, fileName: String): File {
             val safeLeaf = sanitizeTransferFileName(fileName)

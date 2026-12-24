@@ -5,13 +5,41 @@ on:
     branches:
       - "**"
   workflow_dispatch:
+  schedule:
+    - cron: '0 3 */5 * *'
 
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
+  keep-keystore-cache:
+    name: Keep Debug Keystore Cache Alive
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Restore Debug Keystore Cache
+        id: keep-cache
+        uses: actions/cache/restore@v5
+        with:
+          path: .ci-cache/debug.keystore
+          key: vidyohatek-debug-keystore-v1
+
+      - name: Report Cache Keep-Alive Status
+        run: |
+          if [ "${{ steps.keep-cache.outputs.cache-hit }}" = "true" ]; then
+            echo "Keystore cache hit: vidyohatek-debug-keystore-v1 refreshed."
+          else
+            echo "Keystore cache miss: vidyohatek-debug-keystore-v1 is not populated yet."
+          fi
+
   build-and-test-apk:
     name: Build Signed APK & Run Tests
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
 
     steps:
@@ -25,7 +53,6 @@ jobs:
           java-version: "21"
 
       - name: Accept Android SDK Licenses & Preload SDK 36.1
-        shell: bash
         run: |
           SDK_DIR="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
           mkdir -p "$SDK_DIR/licenses"
@@ -55,6 +82,7 @@ jobs:
             echo "Using preinstalled sdkmanager: $SDKMANAGER"
             set +o pipefail
             printf 'y\n%.0s' {1..20} | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+            set -o pipefail
             "$SDKMANAGER" "platform-tools" "build-tools;36.0.0" "platforms;android-36" "platforms;android-36.1" || true
           else
             echo "sdkmanager not found in PATH; AGP will auto-provision using pre-accepted licenses."
@@ -75,25 +103,68 @@ jobs:
             echo "GRADLE_CMD=gradle" >> "$GITHUB_ENV"
           fi
 
-      - name: Prepare Consistent Signing Keystore
-        id: signing
+      - name: Restore Debug Keystore Cache
+        id: keystore-cache
+        uses: actions/cache/restore@v5
+        with:
+          path: .ci-cache/debug.keystore
+          key: vidyohatek-debug-keystore-v1
+
+      - name: Resolve Consistent Debug Keystore
+        id: keystore
         env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
-          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
-            echo "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > "$RUNNER_TEMP/my-upload-key.jks"
-            echo "mode=release" >> "$GITHUB_OUTPUT"
-            echo "KEYSTORE_PATH=$RUNNER_TEMP/my-upload-key.jks" >> "$GITHUB_ENV"
-          elif [ -f "debug.keystore.base64" ]; then
-            echo "::warning::Release signing secrets missing; building with committed debug.keystore.base64 for consistent in-place upgrades."
-            tr -d '\r\n ' < debug.keystore.base64 | base64 -d > debug.keystore
-            echo "mode=debug" >> "$GITHUB_OUTPUT"
+          set -eo pipefail
+          TARGET_KEYSTORE="debug.keystore"
+          BASE64_FILE="debug.keystore.base64"
+          CACHE_KEYSTORE=".ci-cache/debug.keystore"
+          CLEAN_SECRET="$(printf '%s' "${DEBUG_KEYSTORE_BASE64:-}" | tr -d '[:space:]')"
+
+          if [ -n "$CLEAN_SECRET" ]; then
+            echo "Keystore source: secrets.DEBUG_KEYSTORE_BASE64"
+            printf '%s' "$CLEAN_SECRET" | base64 -d > "$TARGET_KEYSTORE"
+            echo "source=secret" >> "$GITHUB_OUTPUT"
+            echo "save_cache=false" >> "$GITHUB_OUTPUT"
+          elif [ -s "$BASE64_FILE" ]; then
+            echo "Keystore source: debug.keystore.base64"
+            tr -d '[:space:]' < "$BASE64_FILE" | base64 -d > "$TARGET_KEYSTORE"
+            echo "source=repo-file" >> "$GITHUB_OUTPUT"
+            echo "save_cache=false" >> "$GITHUB_OUTPUT"
+          elif [ -s "$CACHE_KEYSTORE" ]; then
+            echo "Keystore source: actions/cache (vidyohatek-debug-keystore-v1)"
+            cp "$CACHE_KEYSTORE" "$TARGET_KEYSTORE"
+            echo "source=cache" >> "$GITHUB_OUTPUT"
+            echo "save_cache=false" >> "$GITHUB_OUTPUT"
           else
-            echo "::error::Neither release signing secrets nor debug.keystore.base64 were found. Cannot guarantee upgrade-compatible APK signature."
-            exit 1
+            echo "Keystore source: generated (first run; will persist to cache)"
+            rm -f "$TARGET_KEYSTORE"
+            mkdir -p "$(dirname "$CACHE_KEYSTORE")"
+            keytool -genkeypair \
+              -keystore "$TARGET_KEYSTORE" \
+              -storetype PKCS12 \
+              -storepass android \
+              -keypass android \
+              -alias androiddebugkey \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+            cp "$TARGET_KEYSTORE" "$CACHE_KEYSTORE"
+            echo "source=generated" >> "$GITHUB_OUTPUT"
+            echo "save_cache=true" >> "$GITHUB_OUTPUT"
           fi
+
+          # Strict keystore integrity check separated from public fingerprint logging
+          keytool -list -keystore "$TARGET_KEYSTORE" -storepass android -alias androiddebugkey >/dev/null
+          keytool -list -v -keystore "$TARGET_KEYSTORE" -storepass android -alias androiddebugkey 2>/dev/null | grep -E 'Alias name:|SHA256:' || true
+
+      - name: Save Generated Debug Keystore to Cache
+        if: steps.keystore.outputs.save_cache == 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: .ci-cache/debug.keystore
+          key: vidyohatek-debug-keystore-v1
 
       - name: Compute Auto-Incrementing Version
         run: |
@@ -120,22 +191,7 @@ jobs:
             --max-workers=2 \
             --stacktrace
 
-      - name: Build Signed Release APK
-        if: steps.signing.outputs.mode == 'release'
-        env:
-          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: |
-          $GRADLE_CMD :app:assembleRelease \
-            -PversionCode=${{ env.APP_VERSION_CODE }} \
-            -PversionName=${{ env.APP_VERSION_NAME }} \
-            --no-daemon \
-            --no-configuration-cache \
-            --max-workers=2 \
-            --stacktrace
-
-      - name: Build Signed Debug APK (Consistent Keystore)
-        if: steps.signing.outputs.mode == 'debug'
+      - name: Build Signed Debug APK
         run: |
           $GRADLE_CMD :app:assembleDebug \
             -PversionCode=${{ env.APP_VERSION_CODE }} \
@@ -148,15 +204,20 @@ jobs:
       - name: Locate & Verify Built APK
         id: apk
         run: |
-          if [ "${{ steps.signing.outputs.mode }}" = "release" ]; then
-            APK_PATH="app/build/outputs/apk/release/app-release.apk"
-          else
-            APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
-          fi
+          APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
           if [ ! -f "$APK_PATH" ]; then
             echo "APK not found at $APK_PATH"
             exit 1
           fi
+
+          APKSIGNER="$(find "${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}/build-tools" -maxdepth 2 -name apksigner 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [ -n "$APKSIGNER" ] && [ -x "$APKSIGNER" ]; then
+            "$APKSIGNER" verify --min-sdk-version 24 "$APK_PATH" >/dev/null
+            "$APKSIGNER" verify --print-certs "$APK_PATH" 2>/dev/null | grep -E 'Signer #1 certificate (DN|SHA-256 digest):' || true
+          else
+            echo "apksigner not found; skipping APK signature printout."
+          fi
+
           OUT_DIR="$RUNNER_TEMP/apk_out"
           mkdir -p "$OUT_DIR"
           OUT_APK="$OUT_DIR/Vidyohatek-v${{ env.APP_VERSION_NAME }}.apk"

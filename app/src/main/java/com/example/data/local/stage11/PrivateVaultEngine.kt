@@ -334,11 +334,8 @@ class PrivateVaultEngine(
         return candidate
     }
 
-    private fun sanitizeFileName(raw: String): String {
-        val leaf = File(raw).name.trim()
-        val cleaned = leaf.replace(Regex("[^a-zA-Z0-9._\\-\\u0600-\\u06FF ]"), "_")
-        return cleaned.ifBlank { "vault_video.mp4" }.take(96)
-    }
+    private fun sanitizeFileName(raw: String): String =
+        MediaCodecCompatUtils.sanitizeSafeFileName(raw, fallback = "vault_video.mp4")
 
     companion object {
         private const val VAULT_DIR_NAME = "private_vault"

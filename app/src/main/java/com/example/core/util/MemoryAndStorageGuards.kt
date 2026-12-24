@@ -367,4 +367,16 @@ object MediaCodecCompatUtils {
         val candPath = candidate.canonicalPath
         return candPath == baseDir.canonicalPath || candPath.startsWith(basePath)
     }
+
+    fun sanitizeSafeFileName(
+        raw: String,
+        fallback: String,
+        trimDots: Boolean = false,
+        maxLength: Int = 96
+    ): String {
+        val leaf = java.io.File(raw).name.trim()
+        val cleaned = leaf.replace(Regex("[^a-zA-Z0-9._\\-\\u0600-\\u06FF ]"), "_")
+        val normalized = if (trimDots) cleaned.trim('.') else cleaned
+        return normalized.ifBlank { fallback }.take(maxLength)
+    }
 }

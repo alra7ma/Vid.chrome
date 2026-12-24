@@ -255,12 +255,8 @@ class AesZipShareEngine(
         return candidate
     }
 
-    private fun sanitizeFileName(raw: String): String {
-        val leaf = File(raw).name.trim()
-        return leaf.replace(Regex("[^a-zA-Z0-9._\\-\\u0600-\\u06FF ]"), "_")
-            .ifBlank { "encrypted_video" }
-            .take(96)
-    }
+    private fun sanitizeFileName(raw: String): String =
+        MediaCodecCompatUtils.sanitizeSafeFileName(raw, fallback = "encrypted_video")
 
     companion object {
         private const val MAX_ZIP_EXTRACT_BYTES = 512L * 1024L * 1024L

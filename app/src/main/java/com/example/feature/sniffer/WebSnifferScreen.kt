@@ -63,7 +63,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.core.ui.LtrContent
 import com.example.data.remote.downloader.AdBlockFilter
 import com.example.data.remote.downloader.NetworkClientProvider
-import org.json.JSONArray
+import java.util.concurrent.atomic.AtomicBoolean
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -81,6 +81,8 @@ fun WebSnifferScreen(
     var showDetectedSheet by remember { mutableStateOf(false) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
     var isUrlFocused by remember { mutableStateOf(false) }
+    val isWebViewAlive = remember { AtomicBoolean(true) }
+    val isWebViewDestroyed = remember { AtomicBoolean(false) }
 
     LaunchedEffect(initialUrl) {
         if (initialUrl.isNotBlank()) {
@@ -97,8 +99,12 @@ fun WebSnifferScreen(
 
     DisposableEffect(Unit) {
         onDispose {
-            webViewRef?.stopLoading()
-            webViewRef?.destroy()
+            isWebViewAlive.set(false)
+            val wv = webViewRef
+            webViewRef = null
+            if (wv != null && isWebViewDestroyed.compareAndSet(false, true)) {
+                safeDestroyWebView(wv)
+            }
         }
     }
 
@@ -115,16 +121,13 @@ fun WebSnifferScreen(
 
     fun triggerManualDomScan() {
         val wv = webViewRef ?: return
+        if (!isWebViewAlive.get() || isWebViewDestroyed.get()) return
         val pageUrl = wv.url ?: state.currentUrl
         val pageTitle = wv.title ?: state.pageTitle
         val cookies = runCatching { CookieManager.getInstance().getCookie(pageUrl).orEmpty() }.getOrDefault("")
         wv.evaluateJavascript(AdBlockFilter.mediaDomSnifferJavascript) { resultJson ->
-            val list = runCatching {
-                val parsed = org.json.JSONTokener(resultJson).nextValue()
-                val jsonStr = (parsed as? String) ?: resultJson
-                val arr = JSONArray(jsonStr)
-                (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() }
-            }.getOrDefault(emptyList())
+            if (!isWebViewAlive.get() || isWebViewDestroyed.get()) return@evaluateJavascript
+            val list = parseDomSnifferResultJson(resultJson)
             viewModel.onDomSniffResult(list, pageTitle, pageUrl, cookies)
             showDetectedSheet = true
         }
@@ -265,17 +268,27 @@ fun WebSnifferScreen(
                     customUserAgent = settings.dlCustomUserAgent.ifBlank { NetworkClientProvider.DEFAULT_USER_AGENT },
                     adBlockEnabled = state.adBlockEnabled,
                     onWebViewCreated = { webViewRef = it },
+                    isWebViewAlive = isWebViewAlive,
+                    isWebViewDestroyed = isWebViewDestroyed,
+                    onWebViewTerminated = {
+                        isWebViewAlive.set(false)
+                    },
                     onProgressChanged = { url, title, loading, prog ->
+                        if (!isWebViewAlive.get()) return@SnifferWebView
                         if (!url.isNullOrBlank() && !loading && !isUrlFocused) urlInput = url
                         viewModel.updateNavigationProgress(url, title, loading, prog)
                     },
-                    onBlockedAd = { viewModel.recordBlockedAd() },
-                    onBlockedPopup = { viewModel.recordBlockedPopup() },
+                    onBlockedAd = { if (isWebViewAlive.get()) viewModel.recordBlockedAd() },
+                    onBlockedPopup = { if (isWebViewAlive.get()) viewModel.recordBlockedPopup() },
                     onMediaDetected = { reqUrl, mime, pTitle, ref, cookies ->
-                        viewModel.onInterceptedUrl(reqUrl, mime, pTitle, ref, cookies)
+                        if (isWebViewAlive.get()) {
+                            viewModel.onInterceptedUrl(reqUrl, mime, pTitle, ref, cookies)
+                        }
                     },
                     onDomExtracted = { urls, pTitle, ref, cookies ->
-                        viewModel.onDomSniffResult(urls, pTitle, ref, cookies)
+                        if (isWebViewAlive.get()) {
+                            viewModel.onDomSniffResult(urls, pTitle, ref, cookies)
+                        }
                     }
                 )
             }

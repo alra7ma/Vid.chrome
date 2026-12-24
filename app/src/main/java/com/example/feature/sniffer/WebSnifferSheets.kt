@@ -8,6 +8,7 @@ import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -34,6 +35,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -48,6 +50,7 @@ import com.example.data.model.SniffedMediaCandidate
 import com.example.data.remote.downloader.AdBlockFilter
 import org.json.JSONArray
 import java.io.ByteArrayInputStream
+import java.util.concurrent.atomic.AtomicBoolean
 
 @Composable
 internal fun SniffedCandidateCard(
@@ -123,6 +126,27 @@ internal fun SniffedCandidateCard(
     }
 }
 
+internal fun parseDomSnifferResultJson(resultJson: String?): List<String> {
+    if (resultJson.isNullOrBlank() || resultJson == "null") return emptyList()
+    return runCatching {
+        val parsed = org.json.JSONTokener(resultJson).nextValue()
+        val jsonStr = (parsed as? String) ?: resultJson
+        val arr = JSONArray(jsonStr)
+        (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() }
+    }.getOrDefault(emptyList())
+}
+
+internal fun safeDestroyWebView(webView: WebView) {
+    runCatching {
+        webView.stopLoading()
+        webView.webChromeClient = null
+        webView.webViewClient = WebViewClient()
+        (webView.parent as? ViewGroup)?.removeView(webView)
+        webView.removeAllViews()
+        webView.destroy()
+    }
+}
+
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 internal fun SnifferWebView(
@@ -130,6 +154,9 @@ internal fun SnifferWebView(
     customUserAgent: String,
     adBlockEnabled: Boolean,
     onWebViewCreated: (WebView) -> Unit,
+    isWebViewAlive: AtomicBoolean,
+    isWebViewDestroyed: AtomicBoolean,
+    onWebViewTerminated: () -> Unit,
     onProgressChanged: (url: String?, title: String?, isLoading: Boolean, progress: Int) -> Unit,
     onBlockedAd: () -> Unit,
     onBlockedPopup: () -> Unit,
@@ -141,6 +168,14 @@ internal fun SnifferWebView(
     val lastPageUrlRef = remember { java.util.concurrent.atomic.AtomicReference(initialUrl) }
     val lastPageTitleRef = remember { java.util.concurrent.atomic.AtomicReference("") }
     val mainHandler = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
+    val rendererDestroyed = remember { AtomicBoolean(false) }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            isWebViewAlive.set(false)
+            mainHandler.removeCallbacksAndMessages(null)
+        }
+    }
 
     AndroidView(
         modifier = Modifier.fillMaxSize(),
@@ -171,6 +206,7 @@ internal fun SnifferWebView(
 
                 webChromeClient = object : WebChromeClient() {
                     override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                        if (!isWebViewAlive.get()) return
                         val curUrl = view?.url
                         val curTitle = view?.title
                         if (!curUrl.isNullOrBlank()) lastPageUrlRef.set(curUrl)
@@ -184,7 +220,7 @@ internal fun SnifferWebView(
                         isUserGesture: Boolean,
                         resultMsg: Message?
                     ): Boolean {
-                        onBlockedPopup()
+                        if (isWebViewAlive.get()) onBlockedPopup()
                         return false
                     }
                 }
@@ -194,6 +230,7 @@ internal fun SnifferWebView(
                         view: WebView?,
                         request: WebResourceRequest?
                     ): Boolean {
+                        if (!isWebViewAlive.get()) return true
                         val scheme = request?.url?.scheme?.lowercase().orEmpty()
                         return scheme != "http" && scheme != "https"
                     }
@@ -206,7 +243,27 @@ internal fun SnifferWebView(
                         handler?.cancel()
                     }
 
+                    override fun onRenderProcessGone(
+                        view: WebView?,
+                        detail: RenderProcessGoneDetail?
+                    ): Boolean {
+                        isWebViewAlive.set(false)
+                        mainHandler.removeCallbacksAndMessages(null)
+                        if (rendererDestroyed.compareAndSet(false, true)) {
+                            onWebViewTerminated()
+                            view?.let { deadView ->
+                                mainHandler.post {
+                                    if (isWebViewDestroyed.compareAndSet(false, true)) {
+                                        safeDestroyWebView(deadView)
+                                    }
+                                }
+                            }
+                        }
+                        return true
+                    }
+
                     override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                        if (!isWebViewAlive.get()) return
                         if (!url.isNullOrBlank()) lastPageUrlRef.set(url)
                         val curTitle = view?.title
                         if (!curTitle.isNullOrBlank()) lastPageTitleRef.set(curTitle)
@@ -214,6 +271,7 @@ internal fun SnifferWebView(
                     }
 
                     override fun onPageFinished(view: WebView?, url: String?) {
+                        if (!isWebViewAlive.get()) return
                         val pageUrl = url.orEmpty()
                         val pageTitle = view?.title.orEmpty()
                         if (pageUrl.isNotBlank()) lastPageUrlRef.set(pageUrl)
@@ -221,12 +279,8 @@ internal fun SnifferWebView(
                         onProgressChanged(url, pageTitle, false, 100)
                         val cookies = runCatching { CookieManager.getInstance().getCookie(pageUrl).orEmpty() }.getOrDefault("")
                         view?.evaluateJavascript(AdBlockFilter.mediaDomSnifferJavascript) { result ->
-                            val list = runCatching {
-                                val parsed = org.json.JSONTokener(result).nextValue()
-                                val jsonStr = (parsed as? String) ?: result
-                                val arr = JSONArray(jsonStr)
-                                (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() }
-                            }.getOrDefault(emptyList())
+                            if (!isWebViewAlive.get()) return@evaluateJavascript
+                            val list = parseDomSnifferResultJson(result)
                             if (list.isNotEmpty()) {
                                 onDomExtracted(list, pageTitle, pageUrl, cookies)
                             }
@@ -237,11 +291,16 @@ internal fun SnifferWebView(
                         view: WebView?,
                         request: WebResourceRequest?
                     ): WebResourceResponse? {
+                        if (!isWebViewAlive.get()) {
+                            return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
+                        }
                         val reqUrl = request?.url?.toString().orEmpty()
                         if (reqUrl.isBlank()) return super.shouldInterceptRequest(view, request)
 
                         if (currentAdBlock && AdBlockFilter.isAdOrTrackerUrl(reqUrl)) {
-                            mainHandler.post { onBlockedAd() }
+                            mainHandler.post {
+                                if (isWebViewAlive.get()) onBlockedAd()
+                            }
                             return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
                         }
 
@@ -254,7 +313,9 @@ internal fun SnifferWebView(
                             }.getOrDefault("")
                             val referer = request?.requestHeaders?.get("Referer").orEmpty().ifBlank { pageUrl }
                             mainHandler.post {
-                                onMediaDetected(reqUrl, acceptHint, pageTitle, referer, cookies)
+                                if (isWebViewAlive.get()) {
+                                    onMediaDetected(reqUrl, acceptHint, pageTitle, referer, cookies)
+                                }
                             }
                         }
                         return super.shouldInterceptRequest(view, request)
