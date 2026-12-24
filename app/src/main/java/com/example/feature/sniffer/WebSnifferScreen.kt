@@ -80,6 +80,7 @@ fun WebSnifferScreen(
     var urlInput by remember { mutableStateOf(initialUrl.ifBlank { state.currentUrl }) }
     var showDetectedSheet by remember { mutableStateOf(false) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
+    var isUrlFocused by remember { mutableStateOf(false) }
 
     LaunchedEffect(initialUrl) {
         if (initialUrl.isNotBlank()) {
@@ -214,7 +215,6 @@ fun WebSnifferScreen(
                 IconButton(onClick = { if (webViewRef?.canGoForward() == true) webViewRef?.goForward() }) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = "التالي")
                 }
-                var isUrlFocused by remember { mutableStateOf(false) }
                 OutlinedTextField(
                     value = urlInput,
                     onValueChange = { urlInput = it },
