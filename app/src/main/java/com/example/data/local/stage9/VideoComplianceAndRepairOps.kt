@@ -94,7 +94,7 @@ internal class VideoComplianceAndRepairOps(
             val edited = EditedMediaItem.Builder(mediaBuilder.build())
                 .setEffects(Effects(emptyList(), videoEffects))
                 .build()
-            val composition = Composition.Builder(EditedMediaItemSequence(listOf(edited))).build()
+            val composition = Composition.Builder(EditedMediaItemSequence.Builder(listOf(edited)).build()).build()
 
             val targetBps = if (compliance.recommendedMaxMb != null) {
                 val durSec = ((compliance.recommendedMaxDurationMs ?: 30_000L) / 1000.0).coerceAtLeast(1.0)

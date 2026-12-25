@@ -143,19 +143,20 @@ class LocalWifiHttpServer(
                     "عنوان الشبكة الداخلية غير مسموح به"
                 }
 
-                conn = (parsed.openConnection() as HttpURLConnection).apply {
+                val activeConn = (parsed.openConnection() as HttpURLConnection).apply {
                     connectTimeout = 15_000
                     readTimeout = 30_000
                     instanceFollowRedirects = false
                 }
-                conn!!.connect()
-                val code = conn!!.responseCode
+                conn = activeConn
+                activeConn.connect()
+                val code = activeConn.responseCode
                 require(code in 200..299) { "استجابة الخادم غير صالحة: HTTP $code" }
 
-                val totalLen = conn!!.contentLengthLong.coerceAtLeast(0L)
+                val totalLen = activeConn.contentLengthLong.coerceAtLeast(0L)
                 var downloaded = 0L
 
-                conn!!.inputStream.use { input ->
+                activeConn.inputStream.use { input ->
                     temp.outputStream().use { out ->
                         val buf = ByteArray(16 * 1024)
                         var read = input.read(buf)
@@ -174,7 +175,7 @@ class LocalWifiHttpServer(
                     }
                 }
 
-                val savedUri = transferHandler.saveFileToDownloadsOrMovies(temp, safeName, conn!!.contentType ?: "video/mp4")
+                val savedUri = transferHandler.saveFileToDownloadsOrMovies(temp, safeName, activeConn.contentType ?: "video/mp4")
                 temp.delete()
                 downloadHistoryDao.updateDownloadResult(
                     id = rowId,

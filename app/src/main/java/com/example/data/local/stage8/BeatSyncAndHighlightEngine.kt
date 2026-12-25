@@ -249,7 +249,7 @@ class AutoFolderHighlightPlanner(
             }
 
             val sequences = mutableListOf<EditedMediaItemSequence>()
-            sequences += EditedMediaItemSequence(editedItems)
+            sequences += EditedMediaItemSequence.Builder(editedItems).build()
 
             if (musicUriString.isNotBlank()) {
                 val totalMs = segments.sumOf { it.endMs - it.startMs }.coerceAtLeast(2000L)
@@ -262,9 +262,9 @@ class AutoFolderHighlightPlanner(
                             .build()
                     )
                     .build()
-                sequences += EditedMediaItemSequence(
+                sequences += EditedMediaItemSequence.Builder(
                     listOf(EditedMediaItem.Builder(audioItem).setRemoveVideo(true).build())
-                )
+                ).build()
             }
 
             val globalEffects = mutableListOf<Effect>()

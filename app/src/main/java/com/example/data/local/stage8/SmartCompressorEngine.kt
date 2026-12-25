@@ -116,7 +116,7 @@ class SmartCompressorEngine(
             val editedItem = EditedMediaItem.Builder(MediaItem.fromUri(Uri.parse(sourceUriString)))
                 .setEffects(Effects(emptyList(), videoEffects))
                 .build()
-            val composition = Composition.Builder(EditedMediaItemSequence(listOf(editedItem))).build()
+            val composition = Composition.Builder(EditedMediaItemSequence.Builder(listOf(editedItem)).build()).build()
 
             val mime = if (codec == VideoCompressionCodec.HEVC_H265) MimeTypes.VIDEO_H265 else MimeTypes.VIDEO_H264
             val txResult = runTransformerWithBitrate(
@@ -195,7 +195,7 @@ class SmartCompressorEngine(
                     val item = EditedMediaItem.Builder(MediaItem.fromUri(Uri.parse(uri)))
                         .setEffects(Effects(emptyList(), effects))
                         .build()
-                    val comp = Composition.Builder(EditedMediaItemSequence(listOf(item))).build()
+                    val comp = Composition.Builder(EditedMediaItemSequence.Builder(listOf(item)).build()).build()
                     val res = runTransformerWithBitrate(comp, file, MimeTypes.VIDEO_H264, 3_500_000, 128_000) {}
                     if (res.isSuccess && file.exists() && file.length() > 0L) {
                         val saved = withContext(Dispatchers.IO) {
@@ -252,7 +252,7 @@ class SmartCompressorEngine(
 
                 val name = "Stamped_${idx + 1}_${System.currentTimeMillis() % 10000}.mp4"
                 val outFile = File(workDir, name)
-                val comp = Composition.Builder(EditedMediaItemSequence(sequenceItems)).build()
+                val comp = Composition.Builder(EditedMediaItemSequence.Builder(sequenceItems).build()).build()
                 val res = runTransformerWithBitrate(comp, outFile, MimeTypes.VIDEO_H264, 4_200_000, 128_000) {}
                 if (res.isSuccess && outFile.exists() && outFile.length() > 0L) {
                     val saved = withContext(Dispatchers.IO) {

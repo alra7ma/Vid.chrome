@@ -36,6 +36,18 @@
 - ضبط `DEBUG_KEYSTORE_BASE64` في **GitHub Secrets** هو الضمان الدائم لاحقاً. لا تضع أبداً قيماً سرية أو Base64 خام في المستودع أو التوثيق.
 - عند اختلاف توقيع نسخة قديمة مثبّتة، احذفها **مرة واحدة فقط بعد النسخ الاحتياطي**.
 
+### خريطة البنية والصيانة
+
+| المسار | الدور |
+| --- | --- |
+| `gradle/libs.versions.toml` | إدارة مركزية موحّدة لإصدارات المكتبات والإضافات (`AGP`، `Kotlin`، `KSP`، `Media3`، `Room`). |
+| `app/src/main/java/com/example/di/` | حقن الاعتماديات اليدوي (`AppContainer.kt` و`GatewayContainer.kt`). |
+| `app/src/main/java/com/example/core/` | الثيم، المكونات المشتركة، التنقل، وأدوات الحماية (`CoroutineGuards` و`MemoryAndStorageGuards`). |
+| `app/src/main/java/com/example/data/` | قواعد بيانات `Room`، المحركات المحلية، الشبكة/التحميل، والمستودعات (`repository/`). |
+| `app/src/main/java/com/example/feature/` | شاشات الميزات مع `ViewModel` وحالة `UiState` مستقلة لكل ميزة. |
+| `app/src/main/java/com/example/service/` و`worker/` | الخدمات الخلفية (`MediaSessionService`، مسجل الشاشة، `Wi-Fi`) ومهام `WorkManager`. |
+| `.github/workflows/build-apk.yml` | الاختبارات، `Lint`، البناء، وتوقيع `APK` الثابت مع جدولة تجديد الكاش. |
+
 ### التوثيق
 
 - القواعد الدائمة للمشروع: `AGENTS.md`.

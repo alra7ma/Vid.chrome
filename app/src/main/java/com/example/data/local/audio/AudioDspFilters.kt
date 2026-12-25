@@ -127,7 +127,7 @@ internal object AudioDspFilters {
             AcousticSpacePreset.CONCERT_HALL -> Triple(0.38f, intArrayOf(31, 53, 83, 127, 179), 0.56f)
             AcousticSpacePreset.MOSQUE_CATHEDRAL -> Triple(0.46f, intArrayOf(41, 79, 131, 197, 271), 0.65f)
             AcousticSpacePreset.CAR_CABIN -> Triple(0.16f, intArrayOf(6, 11, 18), 0.25f)
-            else -> return buffer
+            AcousticSpacePreset.NONE, AcousticSpacePreset.VINTAGE_RADIO -> return buffer
         }
 
         val wetL = FloatArray(n)

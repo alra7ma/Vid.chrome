@@ -198,7 +198,7 @@ class ArabicTtsSynthesizer(private val context: Context) {
         instance = TextToSpeech(context.applicationContext) { status ->
             val ok = status == TextToSpeech.SUCCESS
             if (ok) {
-                val res = instance?.setLanguage(Locale("ar", "SA"))
+                val res = instance?.setLanguage(Locale.forLanguageTag("ar-SA"))
                 if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
                     instance?.setLanguage(Locale.US)
                 }

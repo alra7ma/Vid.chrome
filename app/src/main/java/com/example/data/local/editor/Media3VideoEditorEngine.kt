@@ -191,7 +191,7 @@ class Media3VideoEditorEngine(
             }
 
             val sequences = mutableListOf<EditedMediaItemSequence>()
-            sequences += EditedMediaItemSequence(editedItems)
+            sequences += EditedMediaItemSequence.Builder(editedItems).build()
 
             if (project.audioLayers.isNotEmpty()) {
                 val audioItems = project.audioLayers.map { audio ->
@@ -208,7 +208,7 @@ class Media3VideoEditorEngine(
                         .setRemoveVideo(true)
                         .build()
                 }
-                sequences += EditedMediaItemSequence(audioItems)
+                sequences += EditedMediaItemSequence.Builder(audioItems).build()
             }
 
             val globalVideoEffects = mutableListOf<Effect>()

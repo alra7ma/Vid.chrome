@@ -71,7 +71,7 @@ internal object Media3EditorExportHelpers {
 
         val result = runTransformerExport(
             context = context,
-            composition = Composition.Builder(EditedMediaItemSequence(listOf(item))).build(),
+            composition = Composition.Builder(EditedMediaItemSequence.Builder(listOf(item)).build()).build(),
             outputFile = proxyFile,
             onProgress = {}
         )

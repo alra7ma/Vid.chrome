@@ -3,12 +3,12 @@ package com.example.core.util
 import androidx.compose.runtime.Immutable
 import kotlin.coroutines.cancellation.CancellationException
 
-inline fun Throwable.rethrowIfCancellation(): Throwable {
+fun Throwable.rethrowIfCancellation(): Throwable {
     if (this is CancellationException) throw this
     return this
 }
 
-inline fun <T> Result<T>.rethrowIfCancellation(): Result<T> = onFailure {
+fun <T> Result<T>.rethrowIfCancellation(): Result<T> = onFailure {
     if (it is CancellationException) throw it
 }
 
